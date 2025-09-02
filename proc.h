@@ -62,6 +62,15 @@ struct proc
     char name[16];              // Process name (debugging)
 };
 
+struct procinfo
+{
+    int pid;              // 대상 pid
+    int ppid;             // 부모 pid
+    enum procstate state; // enum procstate 값
+    uint sz;              // 메모리 크기(바이트)
+    char name[16];        // 프로세스 이름
+};
+
 // Process memory is laid out contiguously, low addresses first:
 //   text
 //   original data and bss

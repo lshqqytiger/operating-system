@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct procinfo;
 
 // bio.c
 void binit(void);
@@ -110,6 +111,7 @@ int growproc(int);
 int kill(int);
 struct cpu* mycpu(void);
 struct proc* myproc();
+struct proc* pget(int pid);
 void pinit(void);
 void procdump(void);
 void scheduler(void) __attribute__((noreturn));
@@ -186,5 +188,6 @@ void switchkvm(void);
 int copyout(pde_t*, uint, void*, uint);
 void clearpteu(pde_t* pgdir, char* uva);
 
+#define NULL 0
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x) / sizeof((x)[0]))

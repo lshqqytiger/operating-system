@@ -74,3 +74,56 @@ int sys_uptime(void)
     release(&tickslock);
     return xticks;
 }
+
+int sys_shutdown(void)
+{
+    outw(0x604, 0x2000);
+    return 0;
+}
+
+int sys_hello_number(void)
+{
+    int n;
+    if(argint(0, &n) < 0)
+    {
+        return -1;
+    }
+    cprintf("Hello, xv6! Your number is %d\n", n);
+    return n * 2;
+}
+
+int sys_procinfo(void)
+{
+    int pid;
+    char* uaddr;
+    struct proc* p;
+    struct procinfo info;
+
+    if(argint(0, &pid) < 0)
+    {
+        return -1;
+    }
+    if(argptr(1, &uaddr, sizeof(struct procinfo)) < 0)
+    {
+        return -1;
+    }
+
+    p = pid > 0 ? pget(pid) : myproc();
+    if(p == NULL || p->state == UNUSED)
+    {
+        return -1;
+    }
+
+    info.pid   = p->pid;
+    info.ppid  = p->parent->pid;
+    info.state = p->state;
+    info.sz    = p->sz;
+    memmove(info.name, p->name, sizeof(p->name));
+
+    if(copyout(myproc()->pgdir, (uint)uaddr, (void*)&info, sizeof(info)) < 0)
+    {
+        return -1;
+    }
+
+    return 0;
+}

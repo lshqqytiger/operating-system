@@ -1,5 +1,6 @@
 struct stat;
 struct rtcdate;
+struct procinfo;
 
 // system calls
 int fork(void);
@@ -23,6 +24,9 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int _shutdown(void);
+int hello_number(int);
+int get_procinfo(int, struct procinfo* uinfo);
 
 // ulib.c
 int stat(const char*, struct stat*);

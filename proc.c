@@ -531,3 +531,18 @@ void procdump(void)
         cprintf("\n");
     }
 }
+
+struct proc* pget(int pid)
+{
+    acquire(&ptable.lock);
+    for(struct proc* p = ptable.proc; p < &ptable.proc[NPROC]; ++p)
+    {
+        if(p->pid == pid)
+        {
+            release(&ptable.lock);
+            return p;
+        }
+    }
+    release(&ptable.lock);
+    return NULL;
+}
