@@ -283,4 +283,7 @@ tar:
 	cp dist/* dist/.gdbinit.tmpl /tmp/xv6
 	(cd /tmp; tar cf - xv6) | gzip >xv6-rev10.tar.gz  # the next one will be 10 (9/17)
 
+format:
+	clang-format -style=file -i *.c *.h *.S
+
 .PHONY: dist-test dist
