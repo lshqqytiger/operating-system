@@ -98,7 +98,7 @@ extern int sys_write(void);
 extern int sys_uptime(void);
 extern int sys_shutdown(void);
 extern int sys_hello_number(void);
-extern int sys_procinfo(void);
+extern int sys_get_procinfo(void);
 
 static int (*syscalls[])(void) = {
     [SYS_fork] sys_fork,
@@ -124,7 +124,7 @@ static int (*syscalls[])(void) = {
     [SYS_close] sys_close,
     [SYS__shutdown] sys_shutdown,
     [SYS_hello_number] sys_hello_number,
-    [SYS_get_procinfo] sys_procinfo,
+    [SYS_get_procinfo] sys_get_procinfo,
 };
 
 void syscall(void)

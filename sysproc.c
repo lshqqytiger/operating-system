@@ -92,7 +92,7 @@ int sys_hello_number(void)
     return n * 2;
 }
 
-int sys_procinfo(void)
+int sys_get_procinfo(void)
 {
     int pid;
     char* uaddr;
