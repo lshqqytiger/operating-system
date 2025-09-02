@@ -115,7 +115,7 @@ int sys_procinfo(void)
     }
 
     info.pid   = p->pid;
-    info.ppid  = p->parent->pid;
+    info.ppid  = p->parent == NULL ? 0 : p->parent->pid;
     info.state = p->state;
     info.sz    = p->sz;
     memmove(info.name, p->name, sizeof(p->name));
