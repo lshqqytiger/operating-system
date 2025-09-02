@@ -181,6 +181,7 @@ UPROGS=\
 	_usertests\
 	_wc\
 	_zombie\
+	_clear\
 	_shutdown\
 	_helloxv6\
 	_psinfo\
