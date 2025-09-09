@@ -99,27 +99,31 @@ int sys_get_procinfo(void)
     struct proc* p;
     struct procinfo info;
 
-    if(argint(0, &pid) < 0)
+    if(argint(0, &pid) < 0) // fetch the first argument of get_procinfo()
     {
         return -1;
     }
-    if(argptr(1, &uaddr, sizeof(struct procinfo)) < 0)
+    if(argptr(1, &uaddr, sizeof(struct procinfo)) < 0) // fetch the second argument of get_procinfo()
     {
         return -1;
     }
 
+    // call pget() or myproc()
     p = pid > 0 ? pget(pid) : myproc();
-    if(p == NULL || p->state == UNUSED)
+    if(p == NULL // not found
+            || p->state == UNUSED) // process is in UNUSED state
     {
         return -1;
     }
 
+    // copy values from struct proc into struct procinfo
     info.pid   = p->pid;
     info.ppid  = p->parent == NULL ? 0 : p->parent->pid;
     info.state = p->state;
     info.sz    = p->sz;
     memmove(info.name, p->name, sizeof(p->name));
 
+    // copy struct procinfo to user memory
     if(copyout(myproc()->pgdir, (uint)uaddr, (void*)&info, sizeof(info)) < 0)
     {
         return -1;

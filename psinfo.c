@@ -5,6 +5,7 @@
 #include "param.h"
 #include "proc.h"
 
+// convert enum procstate into c-string
 static char* s2str(int s)
 {
     switch(s)
@@ -23,11 +24,12 @@ int main(int argc, char* argv[])
 {
     struct procinfo info;
     int pid = (argc >= 2) ? atoi(argv[1]) : 0;
-    if(get_procinfo(pid, &info) < 0)
+    if(get_procinfo(pid, &info) < 0) // process not found
     {
         printf(1, "psinfo: failed (pid=%d)\n", pid);
         exit();
     }
+    // print the information of the process
     printf(1,
            "PID=%d PPID=%d STATE=%s SZ=%d NAME=%s\n",
            info.pid,

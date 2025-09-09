@@ -534,15 +534,20 @@ void procdump(void)
 
 struct proc* pget(int pid)
 {
+    // Acquire page table lock.
     acquire(&ptable.lock);
+    // Iterate over page table
     for(struct proc* p = ptable.proc; p < &ptable.proc[NPROC]; ++p)
     {
         if(p->pid == pid)
         {
+            // Release page table lock.
             release(&ptable.lock);
+            // Return a pointer to proc struct.
             return p;
         }
     }
+    // No such process was found.
     release(&ptable.lock);
     return NULL;
 }

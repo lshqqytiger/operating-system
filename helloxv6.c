@@ -11,7 +11,9 @@
 
 int main(int argc, char* argv[])
 {
+    // test for n>0
     TEST(hello_number(5));
+    // n<0
     TEST(hello_number(-7));
     exit();
 }
