@@ -1,3 +1,8 @@
+#define NULL 0
+#define STDIN_FILENO 0
+#define STDOUT_FILENO 1
+#define STDERR_FILENO 2
+
 struct stat;
 struct rtcdate;
 
@@ -23,6 +28,7 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int _shutdown(void);
 
 // ulib.c
 int stat(const char*, struct stat*);
