@@ -84,6 +84,7 @@ found:
 
     release(&ptable.lock);
 
+    p->debug = 0;
     // Allocate kernel stack.
     if((p->kstack = kalloc()) == 0)
     {
@@ -105,6 +106,11 @@ found:
     p->context = (struct context*)sp;
     memset(p->context, 0, sizeof *p->context);
     p->context->eip = (uint)forkret;
+    p->tickets      = 1;
+    p->stride       = 0;
+    p->pass         = 0;
+    p->ticks        = 0;
+    p->end_ticks    = -1;
 
     return p;
 }
@@ -194,7 +200,13 @@ int fork(void)
     }
     np->sz     = curproc->sz;
     np->parent = curproc;
-    *np->tf    = *curproc->tf;
+    if(curproc->pid > 2 // parent pid > 2
+       && np->pid > 2)  // new process pid > 2
+    {
+        np->debug = 1;
+    }
+
+    *np->tf = *curproc->tf;
 
     // Clear %eax so that fork returns 0 in the child.
     np->tf->eax = 0;
@@ -209,6 +221,11 @@ int fork(void)
     pid = np->pid;
 
     acquire(&ptable.lock);
+
+    if(np->debug != 0)
+    {
+        cprintf("Process %d start\n", pid);
+    }
 
     np->state = RUNNABLE;
 
@@ -258,6 +275,11 @@ void exit(void)
             if(p->state == ZOMBIE)
                 wakeup1(initproc);
         }
+    }
+
+    if(curproc->debug != 0)
+    {
+        cprintf("Process %d exit\n", curproc->pid);
     }
 
     // Jump into the scheduler, never to return.

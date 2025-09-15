@@ -47,14 +47,24 @@ enum procstate
 // Per-process state
 struct proc
 {
-    uint sz;                    // Size of process memory (bytes)
-    pde_t* pgdir;               // Page table
-    char* kstack;               // Bottom of kernel stack for this process
-    enum procstate state;       // Process state
-    int pid;                    // Process ID
-    struct proc* parent;        // Parent process
-    struct trapframe* tf;       // Trap frame for current syscall
-    struct context* context;    // swtch() here to run process
+    uint sz;      // Size of process memory (bytes)
+    pde_t* pgdir; // Page table
+    char* kstack; // Bottom of kernel stack for this process
+
+    enum procstate state; // Process state
+    int pid;              // Process ID
+    struct proc* parent;  // Parent process
+    uchar debug;          // If non-zero, use debug outputs
+
+    struct trapframe* tf; // Trap frame for current syscall
+
+    struct context* context; // swtch() here to run process
+    int tickets;
+    uint stride;   // default: 0
+    uint pass;     // default: 0
+    int ticks;     // default: 0
+    int end_ticks; // default: -1
+
     void* chan;                 // If non-zero, sleeping on chan
     int killed;                 // If non-zero, have been killed
     struct file* ofile[NOFILE]; // Open files

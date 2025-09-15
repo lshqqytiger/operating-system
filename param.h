@@ -11,3 +11,7 @@
 #define LOGSIZE (MAXOPBLOCKS * 3) // max data blocks in on-disk log
 #define NBUF (MAXOPBLOCKS * 3)    // size of disk block cache
 #define FSSIZE 1000               // size of file system in blocks
+// scheduler
+#define MAXSTRIDE 100000
+#define MAXPASS 15000
+#define MAXDISTANCE 7500

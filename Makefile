@@ -184,8 +184,13 @@ UPROGS=\
 	_clear\
 	_shutdown\
 
-fs.img: mkfs README $(UPROGS)
-	./mkfs fs.img README $(UPROGS)
+TPROGS =\
+	_debug_test\
+	_syscall_test\
+	_scheduler_test\
+
+fs.img: mkfs README $(UPROGS) $(TPROGS)
+	./mkfs fs.img README $(UPROGS) $(TPROGS)
 
 -include *.d
 
