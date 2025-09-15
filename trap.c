@@ -110,6 +110,12 @@ void trap(struct trapframe* tf)
     if(myproc() && myproc()->state == RUNNING && tf->trapno == T_IRQ0 + IRQ_TIMER)
     {
         ++myproc()->ticks;
+        if(myproc()->end_ticks != -1                 // skip if unlimited
+           && myproc()->ticks > myproc()->end_ticks) // terminate if ticks > end_ticks
+        {
+            myproc()->killed = 1;
+            exit();
+        }
         uint pass = myproc()->pass;
         myproc()->pass += myproc()->stride;
         if(myproc()->debug != 0)
