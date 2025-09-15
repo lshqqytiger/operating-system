@@ -75,6 +75,35 @@ int sys_uptime(void)
     return xticks;
 }
 
+int sys_settickets(void)
+{
+    int tickets;
+    int end_ticks;
+
+    if(argint(0, &tickets) < 0)
+    {
+        return -1;
+    }
+    if(argint(1, &end_ticks) < 0)
+    {
+        return -1;
+    }
+
+    if(tickets < 1 || tickets > MAXSTRIDE)
+    {
+        return -1;
+    }
+
+    myproc()->tickets = tickets;
+    myproc()->stride  = MAXSTRIDE / tickets;
+    if(end_ticks >= 1)
+    {
+        myproc()->end_ticks = end_ticks;
+    }
+
+    return 0;
+}
+
 int sys_shutdown(void)
 {
     outw(0x604, 0x2000);
