@@ -383,32 +383,32 @@ void scheduler(void)
             }
         }
 
-        if(overflown != 0)
-        {
-            for(p = ptable.proc; p < &ptable.proc[NPROC]; ++p)
-            {
-                if(p->state != RUNNABLE)
-                {
-                    continue;
-                }
-
-                p->pass -= min_pass;
-            }
-        }
-
         r = NULL;
         for(p = ptable.proc; p < &ptable.proc[NPROC]; ++p)
         {
-            if(p->state != RUNNABLE)
+            if(p->state != RUNNABLE) // ignore non-runnable processes
+            {
                 continue;
+            }
 
-            if(r == NULL || r->pass > p->pass)
+            if(overflown != 0) // need rebase
+            {
+                p->pass -= min_pass;
+                if(p->pass > MAXDISTANCE) // adjust pass if the gap (pass - min_pass) > maximum
+                                          // distance allowed
+                {
+                    p->pass = MAXDISTANCE;
+                }
+            }
+
+            if(r == NULL             // select one if there is a runnable process
+               || r->pass > p->pass) // select a process with minimum pass among the runnable ones
             {
                 r = p;
             }
         }
 
-        if(r != NULL)
+        if(r != NULL) // there is at least one runnable process
         {
             // Switch to chosen process.  It is the process's job
             // to release ptable.lock and then reacquire it
@@ -424,6 +424,8 @@ void scheduler(void)
             // It should have changed its p->state before coming back.
             c->proc = 0;
         }
+        // if no runnable process was found,
+        // release and request ptable lock again
 
         release(&ptable.lock);
     }
