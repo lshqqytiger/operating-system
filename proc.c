@@ -364,20 +364,22 @@ void scheduler(void)
         // Loop over process table looking for process to run.
         acquire(&ptable.lock);
 
+        // initialize
         overflown = 0;
         min_pass  = UINT_MAX;
         for(p = ptable.proc; p < &ptable.proc[NPROC]; ++p)
         {
-            if(p->state != RUNNABLE)
+            if(p->state != RUNNABLE) // ignore non-runnable processes
             {
                 continue;
             }
 
-            if(p->pass > MAXPASS)
+            if(p->pass > MAXPASS) // count processes whose pass exceeded maximum
             {
                 ++overflown;
             }
-            if(min_pass > p->pass)
+            if(min_pass > p->pass) // find minimum pass in advance though it will not be used in
+                                   // most cases (overflown == 0)
             {
                 min_pass = p->pass;
             }
