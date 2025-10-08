@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct pfte;
 
 // bio.c
 void binit(void);
@@ -66,8 +67,10 @@ void ioapicinit(void);
 // kalloc.c
 char* kalloc(void);
 void kfree(char*);
+void kdump(int, struct pfte*);
 void kinit1(void*, void*);
 void kinit2(void*, void*);
+void kinit3();
 
 // kbd.c
 void kbdintr(void);

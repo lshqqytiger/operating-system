@@ -10,11 +10,13 @@
 #include "spinlock.h"
 #include "x86.h"
 #include "proc.h"
-#include "stdbool.h"
 
 void freerange(void* vstart, void* vend);
 extern char end[]; // first address after kernel loaded from ELF file
                    // defined by the kernel linker script in kernel.ld
+
+static uchar pftinit = 0;
+static struct pfte pftable[NPFTENTRIES];
 
 struct run
 {
@@ -33,6 +35,7 @@ struct
 // the pages mapped by entrypgdir on free list.
 // 2. main() calls kinit2() with the rest of the physical pages
 // after installing a full page table that maps them on all cores.
+// 3. main() calls kinit3() to initialize page frame table
 void kinit1(void* vstart, void* vend)
 {
     initlock(&kmem.lock, "kmem");
@@ -44,6 +47,19 @@ void kinit2(void* vstart, void* vend)
 {
     freerange(vstart, vend);
     kmem.use_lock = 1;
+}
+
+void kinit3()
+{
+    acquire(&kmem.lock);
+    struct pfte* p;
+    for(p = pftable; p < pftable + NPFTENTRIES; ++p)
+    {
+        p->pid        = -1;
+        p->start_tick = 0;
+    }
+    pftinit = 1;
+    release(&kmem.lock);
 }
 
 void freerange(void* vstart, void* vend)
@@ -63,18 +79,35 @@ void kfree(char* v)
     struct run* r;
 
     if((uint)v % PGSIZE || v < end || V2P(v) >= PHYSTOP)
+    {
         panic("kfree");
+    }
 
     // Fill with junk to catch dangling refs.
     memset(v, 1, PGSIZE);
 
     if(kmem.use_lock)
+    {
         acquire(&kmem.lock);
+    }
+
+    if(pftinit != 0) // after initialization
+    {
+        struct pfte* pfte = &pftable[V2P(v) / PGSIZE];
+        if(pfte < pftable + NPFTENTRIES)
+        {
+            pfte->pid = -1;
+        }
+    }
+
     r             = (struct run*)v;
     r->next       = kmem.freelist;
     kmem.freelist = r;
+
     if(kmem.use_lock)
+    {
         release(&kmem.lock);
+    }
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -85,11 +118,47 @@ char* kalloc(void)
     struct run* r;
 
     if(kmem.use_lock)
+    {
         acquire(&kmem.lock);
+    }
+
     r = kmem.freelist;
     if(r)
+    {
+        if(pftinit != 0) // IMPORTANT: myproc() should not be called before kinit3()
+                         // otherwise, xv6 will stuck at booting stage.
+        {
+            struct pfte* pfte = &pftable[V2P(r) / PGSIZE];
+            if(pfte < pftable + NPFTENTRIES)
+            {
+                pfte->pid        = myproc()->pid;
+                pfte->start_tick = ticks;
+            }
+        }
+
         kmem.freelist = r->next;
+    }
+
     if(kmem.use_lock)
+    {
         release(&kmem.lock);
+    }
+
     return (char*)r;
+}
+
+// a function to get page frame table entry safely
+void kdump(int idx, struct pfte* ptr)
+{
+    if(kmem.use_lock)
+    {
+        acquire(&kmem.lock);
+    }
+
+    memmove(ptr, pftable + idx, sizeof(struct pfte));
+
+    if(kmem.use_lock)
+    {
+        release(&kmem.lock);
+    }
 }

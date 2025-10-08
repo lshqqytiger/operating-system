@@ -6,6 +6,7 @@
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
+#include "physmem.h"
 
 int sys_fork(void) { return fork(); }
 
@@ -113,4 +114,48 @@ int sys_sigreturn(void)
     *myproc()->tf              = myproc()->signal_tf;
     myproc()->signal_installed = 0;
     return 0;
+}
+
+int sys_dump_physmem_info(void)
+{
+    char* addr;
+    int max_entries;
+
+    if(argptr(0, &addr, sizeof(struct physmem_info)) < 0)
+    {
+        return -1;
+    }
+    if(argint(1, &max_entries) < 0)
+    {
+        return -1;
+    }
+
+    if(max_entries > NPFTENTRIES)
+    {
+        max_entries = NPFTENTRIES;
+    }
+
+    struct pfte entry;
+    struct physmem_info buffer;
+    uint iaddr = (uint)addr;
+
+    buffer.frame_index = 0;
+    while(buffer.frame_index < max_entries)
+    {
+        kdump(buffer.frame_index, &entry);
+
+        buffer.pid        = entry.pid;
+        buffer.start_tick = entry.start_tick;
+
+        // copy to user memory
+        if(copyout(myproc()->pgdir, iaddr, (void*)&buffer, sizeof(buffer)) < 0)
+        {
+            return -1;
+        }
+
+        ++buffer.frame_index;
+        iaddr += sizeof(buffer);
+    }
+
+    return max_entries;
 }

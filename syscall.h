@@ -22,4 +22,7 @@
 #define SYS_close 21
 #define SYS_signal 22
 #define SYS_sigreturn 23
-#define SYS__shutdown 24
+#define SYS_dump_physmem_info 24
+#define SYS_vtop 25
+#define SYS_phys2virt 26
+#define SYS__shutdown 27
