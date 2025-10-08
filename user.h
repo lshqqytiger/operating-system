@@ -1,5 +1,6 @@
 struct stat;
 struct rtcdate;
+struct physmem_info;
 
 // system calls
 int fork(void);
@@ -23,6 +24,7 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int dump_physmem_info(struct physmem_info*, int max_entries);
 int _shutdown(void);
 
 // ulib.c

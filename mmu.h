@@ -85,9 +85,10 @@ struct segdesc
 #define PGADDR(d, t, o) ((uint)((d) << PDXSHIFT | (t) << PTXSHIFT | (o)))
 
 // Page directory and page table constants.
-#define NPDENTRIES 1024 // # directory entries per page directory
-#define NPTENTRIES 1024 // # PTEs per page table
-#define PGSIZE 4096     // bytes mapped by a page
+#define NPDENTRIES 1024   // # directory entries per page directory
+#define NPTENTRIES 1024   // # PTEs per page table
+#define NPFTENTRIES 60000 // # of entries in page frame table
+#define PGSIZE 4096       // bytes mapped by a page
 
 #define PTXSHIFT 12 // offset of PTX in a linear address
 #define PDXSHIFT 22 // offset of PDX in a linear address
@@ -107,6 +108,12 @@ struct segdesc
 
 #ifndef __ASSEMBLER__
 typedef uint pte_t;
+
+struct pfte
+{
+    int pid;         // process id of owner of this page frame (-1: not allocated)
+    uint start_tick; // cpu tick when this page frame was allocated to the process
+};
 
 // Task state segment format
 struct taskstate

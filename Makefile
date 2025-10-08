@@ -184,6 +184,7 @@ UPROGS=\
 	_zombie\
 	_clear\
 	_shutdown\
+	_memdump\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
