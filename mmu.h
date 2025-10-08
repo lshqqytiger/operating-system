@@ -85,10 +85,9 @@ struct segdesc
 #define PGADDR(d, t, o) ((uint)((d) << PDXSHIFT | (t) << PTXSHIFT | (o)))
 
 // Page directory and page table constants.
-#define NPDENTRIES 1024   // # directory entries per page directory
-#define NPTENTRIES 1024   // # PTEs per page table
-#define NPFTENTRIES 60000 // # of entries in page frame table
-#define PGSIZE 4096       // bytes mapped by a page
+#define NPDENTRIES 1024 // # directory entries per page directory
+#define NPTENTRIES 1024 // # PTEs per page table
+#include "memory.h"
 
 #define PTXSHIFT 12 // offset of PTX in a linear address
 #define PDXSHIFT 22 // offset of PDX in a linear address
