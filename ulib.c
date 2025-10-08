@@ -96,3 +96,16 @@ void* memmove(void* vdst, const void* vsrc, int n)
         *dst++ = *src++;
     return vdst;
 }
+
+int isalpha(int c)
+{
+    if('A' <= c && c <= 'Z')
+    {
+        return 1;
+    }
+    if('a' <= c && c <= 'z')
+    {
+        return 2;
+    }
+    return 0;
+}

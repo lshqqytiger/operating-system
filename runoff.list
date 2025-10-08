@@ -71,6 +71,7 @@ initcode.S
 usys.S
 init.c
 sh.c
+getopt.c
 
 # bootloader
 bootasm.S
