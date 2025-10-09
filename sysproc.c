@@ -7,6 +7,7 @@
 #include "mmu.h"
 #include "proc.h"
 #include "physmem.h"
+#include "stdbool.h"
 
 int sys_fork(void) { return fork(); }
 
@@ -95,27 +96,33 @@ int sys_dump_physmem_info(void)
         max_entries = NPFTENTRIES;
     }
 
-    struct pfte entry;
-    struct physmem_info buffer;
-    uint iaddr = (uint)addr;
-
-    buffer.frame_index = 0;
-    while(buffer.frame_index < max_entries)
+    int callback(struct pfte * entry, int idx, void* args)
     {
-        kdump(buffer.frame_index, &entry);
+        char* addr      = ((void**)args)[0];
+        int max_entries = *(int*)((void**)args)[1];
 
-        buffer.pid        = entry.pid;
-        buffer.start_tick = entry.start_tick;
+        struct physmem_info buffer;
+        buffer.frame_index = idx;
+        buffer.pid         = entry->pid;
+        buffer.start_tick  = entry->start_tick;
 
-        // copy to user memory
-        if(copyout(myproc()->pgdir, iaddr, (void*)&buffer, sizeof(buffer)) < 0)
+        if(copyout(
+               myproc()->pgdir, (uint)addr + idx * sizeof(buffer), (void*)&buffer, sizeof(buffer)) <
+           0)
         {
             return -1;
         }
 
-        ++buffer.frame_index;
-        iaddr += sizeof(buffer);
+        if(idx == max_entries - 1)
+        {
+            return -1;
+        }
+
+        return 0;
     }
+
+    void* args[2] = {addr, &max_entries};
+    kdump(callback, args);
 
     return max_entries;
 }

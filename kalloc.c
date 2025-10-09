@@ -148,15 +148,21 @@ char* kalloc(void)
     return (char*)r;
 }
 
-// a function to get page frame table entry safely
-void kdump(int idx, struct pfte* ptr)
+// a function to iterate page frame table safely
+void kdump(int (*callback)(struct pfte*, int, void*), void* args)
 {
     if(kmem.use_lock)
     {
         acquire(&kmem.lock);
     }
 
-    memmove(ptr, pftable + idx, sizeof(struct pfte));
+    for(int i = 0; i < NPFTENTRIES; ++i)
+    {
+        if(callback(&pftable[i], i, args) < 0)
+        {
+            break;
+        }
+    }
 
     if(kmem.use_lock)
     {

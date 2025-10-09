@@ -186,6 +186,7 @@ UPROGS=\
 	_shutdown\
 	_memdump\
 	_memstress\
+	_memtest\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

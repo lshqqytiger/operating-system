@@ -67,7 +67,7 @@ void ioapicinit(void);
 // kalloc.c
 char* kalloc(void);
 void kfree(char*);
-void kdump(int, struct pfte*);
+void kdump(int (*callback)(struct pfte*, int, void*), void* args);
 void kinit1(void*, void*);
 void kinit2(void*, void*);
 void kinit3();
