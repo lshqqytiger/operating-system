@@ -10,12 +10,13 @@
 #include "spinlock.h"
 #include "x86.h"
 #include "proc.h"
+#include "stdbool.h"
 
 void freerange(void* vstart, void* vend);
 extern char end[]; // first address after kernel loaded from ELF file
                    // defined by the kernel linker script in kernel.ld
 
-static uchar pftinit = 0;
+static bool pftinit = false;
 static struct pfte pftable[NPFTENTRIES];
 
 struct run
@@ -58,7 +59,7 @@ void kinit3()
         p->pid        = -1;
         p->start_tick = 0;
     }
-    pftinit = 1;
+    pftinit = true;
     release(&kmem.lock);
 }
 
@@ -91,7 +92,7 @@ void kfree(char* v)
         acquire(&kmem.lock);
     }
 
-    if(pftinit != 0) // after initialization
+    if(pftinit) // after initialization
     {
         struct pfte* pfte = &pftable[V2P(v) / PGSIZE];
         if(pfte < pftable + NPFTENTRIES)
@@ -125,8 +126,8 @@ char* kalloc(void)
     r = kmem.freelist;
     if(r)
     {
-        if(pftinit != 0) // IMPORTANT: myproc() should not be called before kinit3()
-                         // otherwise, xv6 will stuck at booting stage.
+        if(pftinit) // IMPORTANT: myproc() should not be called before kinit3()
+                    // otherwise, xv6 will stuck at booting stage.
         {
             struct pfte* pfte = &pftable[V2P(r) / PGSIZE];
             if(pfte < pftable + NPFTENTRIES)

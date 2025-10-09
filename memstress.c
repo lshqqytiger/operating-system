@@ -53,7 +53,24 @@ int main(int argc, char* argv[])
         }
     }
 
-    if(option_write) {}
+    printf(1,
+           "[memstress] pid=%d pages=%d hold=%d ticks write=%d\n",
+           getpid(),
+           option_n,
+           option_ticks,
+           option_write);
+
+    char* ptr = sbrk(option_n * PGSIZE);
+
+    if(option_write)
+    {
+        for(int i = 0; i < option_n; ++i)
+        {
+            *(ptr + i * PGSIZE) = 1;
+        }
+    }
+
+    sleep(option_ticks);
 
     exit();
 }
