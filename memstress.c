@@ -8,6 +8,12 @@
 extern char* optarg;
 extern int optopt;
 
+static void usage(char* filename)
+{
+    printf(1, "usage: %s [-n pages] [-t ticks] [-w]\n", filename);
+    exit();
+}
+
 int main(int argc, char* argv[])
 {
     int option_n      = 64;
@@ -22,8 +28,7 @@ int main(int argc, char* argv[])
         case 'n':
             if(optarg == NULL)
             {
-                printf(1, "usage: %s -n <N>\n", argv[0]);
-                exit();
+                usage(argv[0]);
             }
             option_n = atoi(optarg);
             if(option_n <= 0)
@@ -35,8 +40,7 @@ int main(int argc, char* argv[])
         case 't':
             if(optarg == NULL)
             {
-                printf(1, "usage: %s -t <ticks>\n", argv[0]);
-                exit();
+                usage(argv[0]);
             }
             option_ticks = atoi(optarg);
             if(option_ticks < 0)
@@ -46,31 +50,36 @@ int main(int argc, char* argv[])
             }
             break;
         case 'w': option_write = true; break;
-        case '?':
-            printf(1, "error: unknown option: -%c\n", optopt);
-            exit();
-            break;
+        case '?': usage(argv[0]); break;
         }
     }
 
+    int pid = getpid();
     printf(1,
            "[memstress] pid=%d pages=%d hold=%d ticks write=%d\n",
-           getpid(),
+           pid,
            option_n,
            option_ticks,
            option_write);
 
     char* ptr = sbrk(option_n * PGSIZE);
+    if(ptr == nilptr)
+    {
+        printf(1, "[memstress] sbrk failed\n");
+        exit();
+    }
 
     if(option_write)
     {
         for(int i = 0; i < option_n; ++i)
         {
-            *(ptr + i * PGSIZE) = 1;
+            *(ptr + i * PGSIZE) = (char)(i & 0xFF);
         }
     }
 
     sleep(option_ticks);
+
+    printf(1, "[memstress] pid=%d done\n", pid);
 
     exit();
 }

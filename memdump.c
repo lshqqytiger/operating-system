@@ -1,12 +1,19 @@
 #include "types.h"
 #include "user.h"
 #include "physmem.h"
+#include "memory.h"
 #include "getopt.h"
 #include "stdbool.h"
 #include "stddef.h"
 
 extern char* optarg;
 extern int optopt;
+
+static void usage(char* filename)
+{
+    printf(1, "usage: %s [-a] [-p PID]\n", filename);
+    exit();
+}
 
 int main(int argc, char* argv[])
 {
@@ -22,8 +29,7 @@ int main(int argc, char* argv[])
         case 'p':
             if(optarg == NULL)
             {
-                printf(1, "usage: %s -p <PID>\n", argv[0]);
-                exit();
+                usage(argv[0]);
             }
             option_pid = atoi(optarg);
             if(option_pid <= 0)
@@ -32,28 +38,32 @@ int main(int argc, char* argv[])
                 exit();
             }
             break;
-        case '?':
-            printf(1, "error: unknown option: -%c\n", optopt);
-            exit();
-            break;
+        case '?': usage(argv[0]); break;
         }
     }
 
     printf(1, "[memdump] pid=%d\n", getpid());
 
-    struct physmem_info* infos = malloc(sizeof(struct physmem_info) * 60000);
+    static struct physmem_info infos[NPFTENTRIES];
+    int num_infos = dump_physmem_info(infos, NPFTENTRIES);
+    if(num_infos != NPFTENTRIES)
+    {
+        printf(1, "[memdump] dump_physmem_info failed.\n");
+        exit();
+    }
 
-    int num_infos = dump_physmem_info(infos, 60000);
     printf(1, "[frame#]\t[alloc]\t[pid]\t[start_tick]\n");
     for(int i = 0; i < num_infos; ++i)
     {
-        if(!option_all && (infos[i].pid < 0 || (option_pid != -1 && infos[i].pid != option_pid)))
+        if(!option_all &&       // if -a is specified, skip validation
+           (infos[i].pid < 0 || // skip the page frames that are not allocated
+            (option_pid != -1 && infos[i].pid != option_pid))) // pid filter if -p is specified
         {
             continue;
         }
 
         printf(1,
-               "%d\t%d\t%d\t%d\n",
+               "%d\t\t%d\t%d\t%d\n",
                infos[i].frame_index,
                infos[i].pid < 0 ? 0 : 1,
                infos[i].pid,
