@@ -8,6 +8,9 @@
 #include "memlayout.h"
 #include "mmu.h"
 #include "spinlock.h"
+#include "x86.h"
+#include "proc.h"
+#include "stdbool.h"
 
 void freerange(void* vstart, void* vend);
 extern char end[]; // first address after kernel loaded from ELF file

@@ -12,8 +12,10 @@
 #include "file.h"
 #include "memlayout.h"
 #include "mmu.h"
-#include "proc.h"
 #include "x86.h"
+#include "proc.h"
+#include "stdbool.h"
+#include "signal.h"
 
 static void consputc(int);
 
@@ -194,7 +196,8 @@ struct
 
 void consoleintr(int (*getc)(void))
 {
-    int c, doprocdump = 0;
+    int c;
+    bool doprocdump = false;
 
     acquire(&cons.lock);
     while((c = getc()) >= 0)
@@ -211,6 +214,16 @@ void consoleintr(int (*getc)(void))
                 input.e--;
                 consputc(BACKSPACE);
             }
+            break;
+        case C('C'):
+            sendsig(&input.r, SIGINT);
+            // force flush
+            input.r = 0;
+            input.w = 0;
+            input.e = 0;
+            consputc('^');
+            consputc('C');
+            break;
             break;
         case C('H'):
         case '\x7f': // Backspace
@@ -259,6 +272,16 @@ int consoleread(struct inode* ip, char* dst, int n)
                 release(&cons.lock);
                 ilock(ip);
                 return -1;
+            }
+            for(int i = 0; i < NSIG; ++i)
+            {
+                if(myproc()->signals[i]) // a signal is pending
+                {
+                    // interrupt I/O
+                    release(&cons.lock);
+                    ilock(ip);
+                    return -1;
+                }
             }
             sleep(&input.r, &cons.lock);
         }

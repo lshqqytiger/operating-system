@@ -57,6 +57,15 @@ int sys_sleep(void)
             release(&tickslock);
             return -1;
         }
+        for(int i = 0; i < NSIG; ++i)
+        {
+            if(myproc()->signals[i]) // a signal is pending
+            {
+                // interrupt sleep
+                release(&tickslock);
+                return -1;
+            }
+        }
         sleep(&ticks, &tickslock);
     }
     release(&tickslock);
@@ -75,3 +84,33 @@ int sys_uptime(void)
     return xticks;
 }
 
+int sys_signal(void)
+{
+    int signo;
+    char* addr;
+
+    if(argint(0, &signo) < 0)
+    {
+        return -1;
+    }
+    if(argptr(1, &addr, sizeof(void(void))))
+    {
+        return -1;
+    }
+
+    if(signo >= NSIG)
+    {
+        return -1;
+    }
+
+    myproc()->signal_handlers[signo] = (void (*)(void))addr;
+
+    return 0;
+}
+
+int sys_sigreturn(void)
+{
+    *myproc()->tf              = myproc()->signal_tf;
+    myproc()->signal_installed = 0;
+    return 0;
+}

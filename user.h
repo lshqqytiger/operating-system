@@ -23,6 +23,7 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int signal(int, void (*)(void));
 int _shutdown(void);
 
 // ulib.c

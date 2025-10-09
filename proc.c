@@ -6,6 +6,7 @@
 #include "x86.h"
 #include "proc.h"
 #include "spinlock.h"
+#include "signal.h"
 
 struct
 {
@@ -105,6 +106,12 @@ found:
     p->context = (struct context*)sp;
     memset(p->context, 0, sizeof *p->context);
     p->context->eip = (uint)forkret;
+
+    for(int i = 0; i < NSIG; ++i)
+    {
+        p->signals[i]         = 0;
+        p->signal_handlers[i] = SIG_DFL;
+    }
 
     return p;
 }
@@ -349,6 +356,7 @@ void scheduler(void)
             swtch(&(c->scheduler), p->context);
             switchkvm();
 
+            c->lp = c->proc;
             // Process is done running for now.
             // It should have changed its p->state before coming back.
             c->proc = 0;
@@ -472,6 +480,21 @@ void wakeup(void* chan)
     release(&ptable.lock);
 }
 
+void sendsig(void* chan, int signo)
+{
+    acquire(&ptable.lock);
+
+    for(struct proc* p = ptable.proc; p < &ptable.proc[NPROC]; ++p)
+    {
+        if(p->state == SLEEPING && p->chan == chan)
+        {
+            p->signals[signo] = 1;
+        }
+    }
+
+    release(&ptable.lock);
+}
+
 // Kill the process with the given pid.
 // Process won't exit until it returns
 // to user space (see trap in trap.c).
@@ -531,3 +554,4 @@ void procdump(void)
         cprintf("\n");
     }
 }
+

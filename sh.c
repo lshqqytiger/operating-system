@@ -3,6 +3,7 @@
 #include "types.h"
 #include "user.h"
 #include "fcntl.h"
+#include "signal.h"
 
 // Parsed command representation
 #define EXEC 1
@@ -138,31 +139,20 @@ void runcmd(struct cmd* cmd)
     exit();
 }
 
-int getcmd(char* buf, int nbuf)
+static char buf[100];
+
+int getcmd()
 {
     printf(2, "$ ");
-    memset(buf, 0, nbuf);
-    gets(buf, nbuf);
+    memset(buf, 0, sizeof(buf));
+    gets(buf, sizeof(buf));
     if(buf[0] == 0) // EOF
         return -1;
     return 0;
 }
 
-int main(void)
+void loop(void)
 {
-    static char buf[100];
-    int fd;
-
-    // Ensure that three file descriptors are open.
-    while((fd = open("console", O_RDWR)) >= 0)
-    {
-        if(fd >= 3)
-        {
-            close(fd);
-            break;
-        }
-    }
-
     // Read and run input commands.
     while(getcmd(buf, sizeof(buf)) >= 0)
     {
@@ -178,6 +168,34 @@ int main(void)
             runcmd(parsecmd(buf));
         wait();
     }
+}
+
+void sigint_handler(void)
+{
+    printf(2, "\n");
+    loop();
+}
+
+int main(void)
+{
+    int fd;
+
+    // Ensure that three file descriptors are open.
+    while((fd = open("console", O_RDWR)) >= 0)
+    {
+        if(fd >= 3)
+        {
+            close(fd);
+            break;
+        }
+    }
+
+    if(signal(SIGINT, sigint_handler) < 0)
+    {
+        exit();
+    }
+
+    loop();
     exit();
 }
 

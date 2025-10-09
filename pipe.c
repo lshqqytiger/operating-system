@@ -2,6 +2,7 @@
 #include "defs.h"
 #include "param.h"
 #include "mmu.h"
+#include "x86.h"
 #include "proc.h"
 #include "fs.h"
 #include "spinlock.h"
@@ -93,6 +94,15 @@ int pipewrite(struct pipe* p, char* addr, int n)
                 release(&p->lock);
                 return -1;
             }
+            for(int i = 0; i < NSIG; ++i)
+            {
+                if(myproc()->signals[i]) // a signal is pending
+                {
+                    // interrupt I/O
+                    release(&p->lock);
+                    return -1;
+                }
+            }
             wakeup(&p->nread);
             sleep(&p->nwrite, &p->lock); // DOC: pipewrite-sleep
         }
@@ -114,6 +124,15 @@ int piperead(struct pipe* p, char* addr, int n)
         {
             release(&p->lock);
             return -1;
+        }
+        for(int i = 0; i < NSIG; ++i)
+        {
+            if(myproc()->signals[i]) // a signal is pending
+            {
+                // interrupt I/O
+                release(&p->lock);
+                return -1;
+            }
         }
         sleep(&p->nread, &p->lock); // DOC: piperead-sleep
     }

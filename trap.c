@@ -3,10 +3,13 @@
 #include "param.h"
 #include "memlayout.h"
 #include "mmu.h"
-#include "proc.h"
 #include "x86.h"
+#include "proc.h"
 #include "traps.h"
 #include "spinlock.h"
+#include "stddef.h"
+#include "syscall.h"
+#include "signal.h"
 
 // Interrupt descriptor table (shared by all CPUs).
 struct gatedesc idt[256];
@@ -34,10 +37,57 @@ void trap(struct trapframe* tf)
     {
         if(myproc()->killed)
             exit();
+
         myproc()->tf = tf;
         syscall();
+
         if(myproc()->killed)
             exit();
+
+        if(!myproc()->signal_installed)
+        {
+            for(int i = 0; i < NSIG; ++i)
+            {
+                if(myproc()->signals[i])
+                {
+                    if(myproc()->signal_handlers[i] == SIG_DFL)
+                    {
+                        exit();
+                        break;
+                    }
+
+                    myproc()->signal_tf        = *tf;
+                    myproc()->signal_installed = 1;
+                    myproc()->signals[i]       = 0;
+
+                    uchar tramp[7];
+                    tramp[0]          = 0xB8;          // mov $imm32, %eax
+                    *(uint*)&tramp[1] = SYS_sigreturn; // imm32 = SYS_sigreturn
+                    tramp[5]          = 0xCD;          // int $imm8
+                    tramp[6]          = T_SYSCALL;     // imm8 = T_SYSCALL
+
+                    uint sp   = tf->esp;
+                    uint stub = sp - sizeof(tramp);
+                    if(copyout(myproc()->pgdir, stub, tramp, sizeof(tramp)) < 0)
+                    {
+                        exit();
+                        break;
+                    }
+
+                    uint ra = stub;
+                    sp      = stub - sizeof(ra);
+                    if(copyout(myproc()->pgdir, sp, &ra, sizeof(ra)) < 0)
+                    {
+                        exit();
+                        break;
+                    }
+
+                    tf->eip = (uint)myproc()->signal_handlers[i];
+                    tf->esp = sp;
+                    break;
+                }
+            }
+        }
         return;
     }
 
@@ -50,6 +100,18 @@ void trap(struct trapframe* tf)
             ticks++;
             wakeup(&ticks);
             release(&tickslock);
+        }
+        if(mycpu()->lp != NULL && mycpu()->lp->state == SLEEPING) // the process is sleeping
+        {
+            for(int i = 0; i < NSIG; ++i)
+            {
+                if(mycpu()->lp->signals[i]) // a signal is pending
+                {
+                    // make the process runnable (I/O should be interrupted)
+                    mycpu()->lp->state = RUNNABLE;
+                    break;
+                }
+            }
         }
         lapiceoi();
         break;
