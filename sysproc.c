@@ -124,3 +124,38 @@ int sys_dump_physmem_info(void)
 
     return max_entries;
 }
+
+int sys_vtop(void)
+{
+    char* va;
+    char* pa_out;
+    char* flags_out;
+
+    if(argptr(0, &va, sizeof(void)) < 0)
+    {
+        return -1;
+    }
+    if(argptr(1, &pa_out, sizeof(uint)) < 0)
+    {
+        return -1;
+    }
+    if(argptr(2, &flags_out, sizeof(uint)) < 0)
+    {
+        return -1;
+    }
+
+    uint pa;
+    uint flags;
+    sw_vtop(myproc()->pgdir, va, &pa, &flags);
+
+    if(copyout(myproc()->pgdir, (uint)pa_out, &pa, sizeof(pa)) < 0)
+    {
+        return -1;
+    }
+    if(copyout(myproc()->pgdir, (uint)flags_out, &flags, sizeof(flags)) < 0)
+    {
+        return -1;
+    }
+
+    return 0;
+}

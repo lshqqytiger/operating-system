@@ -187,6 +187,7 @@ UPROGS=\
 	_memdump\
 	_memstress\
 	_memtest\
+	_vtop\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

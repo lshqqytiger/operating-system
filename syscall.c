@@ -97,6 +97,7 @@ extern int sys_wait(void);
 extern int sys_write(void);
 extern int sys_uptime(void);
 extern int sys_dump_physmem_info(void);
+extern int sys_vtop(void);
 extern int sys_shutdown(void);
 
 static int (*syscalls[])(void) = {
@@ -143,6 +144,7 @@ static int (*syscalls[])(void) = {
     [SYS_mkdir] sys_mkdir,
     [SYS_close] sys_close,
     [SYS_dump_physmem_info] sys_dump_physmem_info,
+    [SYS_vtop] sys_vtop,
     [SYS__shutdown] sys_shutdown,
 };
 

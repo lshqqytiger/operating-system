@@ -25,6 +25,7 @@ char* sbrk(int);
 int sleep(int);
 int uptime(void);
 int dump_physmem_info(struct physmem_info*, int max_entries);
+int vtop(void*, uint*, uint*);
 int _shutdown(void);
 
 // ulib.c
