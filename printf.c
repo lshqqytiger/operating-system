@@ -1,20 +1,22 @@
 #include "types.h"
 #include "stat.h"
 #include "user.h"
+#include "stdbool.h"
 
 static void putc(int fd, char c) { write(fd, &c, 1); }
 
-static void printint(int fd, int xx, int base, int sgn)
+static void printint(int fd, int xx, int base, int pad, bool ext)
 {
     static char digits[] = "0123456789ABCDEF";
     char buf[16];
-    int i, neg;
+    int i;
+    bool neg;
     uint x;
 
-    neg = 0;
-    if(sgn && xx < 0)
+    neg = false;
+    if(base == 10 && ext && xx < 0)
     {
-        neg = 1;
+        neg = true;
         x   = -xx;
     }
     else
@@ -27,11 +29,27 @@ static void printint(int fd, int xx, int base, int sgn)
     {
         buf[i++] = digits[x % base];
     } while((x /= base) != 0);
+
+    pad -= i;
+    while(--pad >= 0)
+    {
+        buf[i++] = '0';
+    }
+
     if(neg)
+    {
         buf[i++] = '-';
+    }
+    if(base == 16 && ext)
+    {
+        buf[i++] = 'x';
+        buf[i++] = '0';
+    }
 
     while(--i >= 0)
+    {
         putc(fd, buf[i]);
+    }
 }
 
 // Print to the given fd. Only understands %d, %x, %p, %s.
@@ -39,6 +57,8 @@ void printf(int fd, const char* fmt, ...)
 {
     char* s;
     int c, i, state;
+    bool pfx;
+    int pad;
     uint* ap;
 
     state = 0;
@@ -51,6 +71,8 @@ void printf(int fd, const char* fmt, ...)
             if(c == '%')
             {
                 state = '%';
+                pfx   = false;
+                pad   = 0;
             }
             else
             {
@@ -61,12 +83,17 @@ void printf(int fd, const char* fmt, ...)
         {
             if(c == 'd')
             {
-                printint(fd, *ap, 10, 1);
+                printint(fd, *ap, 10, pad, true);
                 ap++;
             }
-            else if(c == 'x' || c == 'p')
+            else if(c == 'x')
             {
-                printint(fd, *ap, 16, 0);
+                printint(fd, *ap, 16, pad, pfx);
+                ap++;
+            }
+            else if(c == 'p')
+            {
+                printint(fd, *ap, 16, 8, true);
                 ap++;
             }
             else if(c == 's')
@@ -89,6 +116,16 @@ void printf(int fd, const char* fmt, ...)
             else if(c == '%')
             {
                 putc(fd, c);
+            }
+            else if(c == '#')
+            {
+                pfx = true;
+                continue;
+            }
+            else if(isdigit(c))
+            {
+                pad = c - '0';
+                continue;
             }
             else
             {
