@@ -10,7 +10,7 @@ extern int optopt;
 
 static void usage(char* filename)
 {
-    printf(1, "usage: %s [-n pages] [-t ticks] [-w]\n", filename);
+    printf(STDOUT_FILENO, "usage: %s [-n pages] [-t ticks] [-w]\n", filename);
     exit();
 }
 
@@ -33,7 +33,7 @@ int main(int argc, char* argv[])
             option_n = atoi(optarg);
             if(option_n <= 0)
             {
-                printf(1, "error: invalid argument for option -n.\n");
+                printf(STDERR_FILENO, "error: invalid argument for option -n.\n");
                 exit();
             }
             break;
@@ -45,7 +45,7 @@ int main(int argc, char* argv[])
             option_ticks = atoi(optarg);
             if(option_ticks < 0)
             {
-                printf(1, "error: invalid argument for option -t.\n");
+                printf(STDERR_FILENO, "error: invalid argument for option -t.\n");
                 exit();
             }
             break;
@@ -55,7 +55,7 @@ int main(int argc, char* argv[])
     }
 
     int pid = getpid();
-    printf(1,
+    printf(STDOUT_FILENO,
            "[memstress] pid=%d pages=%d hold=%d ticks write=%d\n",
            pid,
            option_n,
@@ -65,7 +65,7 @@ int main(int argc, char* argv[])
     char* ptr = sbrk(option_n * PGSIZE);
     if(ptr == nilptr)
     {
-        printf(1, "[memstress] sbrk failed\n");
+        printf(STDOUT_FILENO, "[memstress] sbrk failed.\n");
         exit();
     }
 
@@ -79,7 +79,7 @@ int main(int argc, char* argv[])
 
     sleep(option_ticks);
 
-    printf(1, "[memstress] pid=%d done\n", pid);
+    printf(STDOUT_FILENO, "[memstress] pid=%d done\n", pid);
 
     exit();
 }

@@ -11,12 +11,17 @@ extern int optopt;
 
 static void usage(char* filename)
 {
-    printf(1, "usage: %s [-a] [-p PID]\n", filename);
+    printf(STDOUT_FILENO, "usage: %s [-a] [-p PID]\n", filename);
     exit();
 }
 
 int main(int argc, char* argv[])
 {
+    if(argc == 1)
+    {
+        usage(argv[0]);
+    }
+
     bool option_all = false;
     int option_pid  = -1;
 
@@ -34,7 +39,7 @@ int main(int argc, char* argv[])
             option_pid = atoi(optarg);
             if(option_pid <= 0)
             {
-                printf(1, "error: invalid argument for option -p.\n");
+                printf(STDERR_FILENO, "error: invalid argument for option -p.\n");
                 exit();
             }
             break;
@@ -42,17 +47,16 @@ int main(int argc, char* argv[])
         }
     }
 
-    printf(1, "[memdump] pid=%d\n", getpid());
-
     static struct physmem_info infos[NPFTENTRIES];
     int num_infos = dump_physmem_info(infos, NPFTENTRIES);
     if(num_infos != NPFTENTRIES)
     {
-        printf(1, "[memdump] dump_physmem_info failed.\n");
+        printf(STDERR_FILENO, "[memdump] dump_physmem_info failed.\n");
         exit();
     }
 
-    printf(1, "[frame#]\t[alloc]\t[pid]\t[start_tick]\n");
+    printf(STDOUT_FILENO, "[memdump] pid=%d\n", getpid());
+    printf(STDOUT_FILENO, "[frame#]\t[alloc]\t[pid]\t[start_tick]\n");
     for(int i = 0; i < num_infos; ++i)
     {
         if(!option_all &&       // if -a is specified, skip validation
@@ -62,7 +66,7 @@ int main(int argc, char* argv[])
             continue;
         }
 
-        printf(1,
+        printf(STDOUT_FILENO,
                "%d\t\t%d\t%d\t%d\n",
                infos[i].frame_index,
                infos[i].pid < 0 ? 0 : 1,

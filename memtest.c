@@ -2,60 +2,92 @@
 #include "stat.h"
 #include "user.h"
 
-#define fork()                                   \
-    if((pid = fork()) < 0)                       \
-    {                                            \
-        printf(1, "[memtest] fork() failed.\n"); \
-    }                                            \
-    else if(pid == 0)
-
 int main(int argc, char* argv[])
 {
     int pid;
 
-    // memstress (pid=4)
-    fork()
+    pid = fork();
+    if(pid < 0)
     {
-        char* argv[] = {"memstress", "-n", "31", "-t", "500"};
-        exec("memstress", argv);
+        printf(1, "fork failed\n");
+        exit();
     }
+
+    if(pid == 0)
+    {
+        char* args[] = {"memstress", "-n", "31", "-t", "500", 0};
+        exec("memstress", args);
+        printf(1, "exec memstress failed\n");
+        exit();
+    }
+
     sleep(100);
 
-    // memstress (pid=5)
-    fork()
+    int pid2 = fork();
+    if(pid2 == 0)
     {
-        char* argv[] = {"memstress", "-n", "31", "-t", "500"};
-        exec("memstress", argv);
+        char* args2[] = {"memstress", "-n", "31", "-t", "500", 0};
+        exec("memstress", args2);
+        printf(1, "exec memstress failed\n");
+        exit();
     }
+
     sleep(100);
 
-    // memdump (pid=6)
-    fork()
+    int pid3 = fork();
+    if(pid3 < 0)
     {
-        char* argv[] = {"memdump", "-p", "4"};
-        exec("memdump", argv);
+        printf(1, "fork failed\n");
+        exit();
     }
+
+    if(pid3 == 0)
+    {
+        char* args3[] = {"memdump", "-p", "4", 0};
+        exec("memdump", args3);
+        printf(1, "exec memdump failed\n");
+        exit();
+    }
+
     sleep(100);
 
-    // memdump (pid=7)
-    fork()
+    int pid4 = fork();
+    if(pid4 < 0)
     {
-        char* argv[] = {"memdump", "-p", "5"};
-        exec("memdump", argv);
+        printf(1, "fork failed\n");
+        exit();
     }
+
+    if(pid4 == 0)
+    {
+        char* args4[] = {"memdump", "-p", "5", 0};
+        exec("memdump", args4);
+        printf(1, "exec memdump failed\n");
+        exit();
+    }
+
+    wait();
+    wait();
+    wait();
+    wait();
+
     sleep(100);
 
-    for(int i = 0; i < 4; ++i)
+    int pid5 = fork();
+    if(pid5 < 0)
     {
-        wait();
+        printf(1, "fork failed\n");
+        exit();
     }
 
-    // memdump (pid=8)
-    fork()
+    if(pid5 == 0)
     {
-        char* argv[] = {"memdump", "-p", "5"};
-        exec("memdump", argv);
+        char* args5[] = {"memdump", "-p", "5", 0};
+        exec("memdump", args5);
+        printf(1, "exec memdump failed\n");
+        exit();
     }
+
     wait();
 
     exit();
