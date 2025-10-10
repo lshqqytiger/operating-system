@@ -3,6 +3,7 @@
 #include "fcntl.h"
 #include "user.h"
 #include "x86.h"
+#include "stddef.h"
 
 char* strcpy(char* s, const char* t)
 {
@@ -42,6 +43,41 @@ char* strchr(const char* s, char c)
         if(*s == c)
             return (char*)s;
     return 0;
+}
+
+int strtoi(const char* str, char** end, int radix)
+{
+    if(end != NULL) // not implemented
+    {
+        return -1;
+    }
+
+    if(radix == 10)
+    {
+        return atoi(str);
+    }
+
+    if(radix == 16)
+    {
+        int result = 0;
+        for(; *str != '\0'; ++str)
+        {
+            result *= 0x10;
+            char c = *str;
+            if(isdigit(c))
+            {
+                result += c - '0';
+            }
+            else if(('A' <= c && c <= 'F') || ('a' <= c && c <= 'f'))
+            {
+                result += 10 + c - 'A';
+            }
+        }
+        return result;
+    }
+
+    // not implemented
+    return -1;
 }
 
 char* gets(char* buf, int max)
@@ -95,6 +131,15 @@ void* memmove(void* vdst, const void* vsrc, int n)
     while(n-- > 0)
         *dst++ = *src++;
     return vdst;
+}
+
+int isdigit(int c)
+{
+    if('0' <= c && c <= '9')
+    {
+        return 1;
+    }
+    return 0;
 }
 
 int isalpha(int c)
