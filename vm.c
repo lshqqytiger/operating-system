@@ -385,6 +385,32 @@ int copyout(pde_t* pgdir, uint va, void* p, uint len)
     return 0;
 }
 
+int sw_vtop(pde_t* pgdir, const void* va, uint* pa_out, uint* pte_flags_out)
+{
+    uint addr = (uint)va;
+    pde_t pde = pgdir[PDX(va)];
+    if(!(pde & PTE_P) || // present bit of page directory entry
+       !(pde & PTE_U))   // permission bit of page directory entry
+    {
+        return -1;
+    }
+
+    pte_t* pgtable = (pte_t*)P2V(PTE_ADDR(pde));
+    pte_t pte      = pgtable[PTX(va)];
+    if(!(pte & PTE_P) || // present bit of page table entry
+       !(pte & PTE_U))   // permission bit of page table entry
+    {
+        return -1;
+    }
+
+    // construct physical address pfn(20)+offset(12)
+    *pa_out = PTE_ADDR(pte) | PTE_FLAGS(addr);
+    // extract flag bits
+    *pte_flags_out = PTE_FLAGS(pte);
+
+    return 0;
+}
+
 // PAGEBREAK!
 //  Blank page.
 // PAGEBREAK!
