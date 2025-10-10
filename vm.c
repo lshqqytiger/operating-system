@@ -6,6 +6,7 @@
 #include "mmu.h"
 #include "proc.h"
 #include "elf.h"
+#include "stddef.h"
 
 extern char data[]; // defined by kernel.ld
 pde_t* kpgdir;      // for use in scheduler()
@@ -44,7 +45,7 @@ static pte_t* walkpgdir(pde_t* pgdir, const void* va, int alloc)
     else
     {
         if(!alloc || (pgtab = (pte_t*)kalloc()) == 0)
-            return 0;
+            return NULL;
         // Make sure all those PTE_P bits are zero.
         memset(pgtab, 0, PGSIZE);
         // The permissions here are overly generous, but they can
@@ -67,7 +68,7 @@ static int mappages(pde_t* pgdir, void* va, uint size, uint pa, int perm)
     last = (char*)PGROUNDDOWN(((uint)va) + size - 1);
     for(;;)
     {
-        if((pte = walkpgdir(pgdir, a, 1)) == 0)
+        if((pte = walkpgdir(pgdir, a, 1)) == NULL)
             return -1;
         if(*pte & PTE_P)
             panic("remap");
@@ -199,7 +200,7 @@ int loaduvm(pde_t* pgdir, char* addr, struct inode* ip, uint offset, uint sz)
         panic("loaduvm: addr must be page aligned");
     for(i = 0; i < sz; i += PGSIZE)
     {
-        if((pte = walkpgdir(pgdir, addr + i, 0)) == 0)
+        if((pte = walkpgdir(pgdir, addr + i, 0)) == NULL)
             panic("loaduvm: address should exist");
         pa = PTE_ADDR(*pte);
         if(sz - i < PGSIZE)
