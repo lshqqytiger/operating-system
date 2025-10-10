@@ -138,7 +138,7 @@ int sys_dump_physmem_info(void)
 
     int callback(struct pfte * entry, int idx, void* args)
     {
-        char* addr      = ((void**)args)[0];
+        uint addr       = (uint)((void**)args)[0];
         int max_entries = *(int*)((void**)args)[1];
 
         struct physmem_info buffer;
@@ -146,9 +146,7 @@ int sys_dump_physmem_info(void)
         buffer.pid         = entry->pid;
         buffer.start_tick  = entry->start_tick;
 
-        if(copyout(
-               myproc()->pgdir, (uint)addr + idx * sizeof(buffer), (void*)&buffer, sizeof(buffer)) <
-           0)
+        if(copyout(myproc()->pgdir, addr + idx * sizeof(buffer), &buffer, sizeof(buffer)) < 0)
         {
             return -1;
         }
