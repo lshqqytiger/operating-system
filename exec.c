@@ -6,6 +6,7 @@
 #include "proc.h"
 #include "defs.h"
 #include "elf.h"
+#include "stddef.h"
 
 int exec(char* path, char** argv)
 {
@@ -20,7 +21,7 @@ int exec(char* path, char** argv)
 
     begin_op();
 
-    if((ip = namei(path)) == 0)
+    if((ip = namei(path)) == NULL)
     {
         end_op();
         cprintf("exec: fail\n");
@@ -102,12 +103,14 @@ int exec(char* path, char** argv)
     curproc->tf->eip = elf.entry; // main
     curproc->tf->esp = sp;
     switchuvm(curproc);
-    freevm(oldpgdir);
+    freevm(oldpgdir, curproc->pid);
     return 0;
 
 bad:
-    if(pgdir)
-        freevm(pgdir);
+    if(pgdir != NULL)
+    {
+        freevm(pgdir, myproc()->pid);
+    }
     if(ip)
     {
         iunlockput(ip);

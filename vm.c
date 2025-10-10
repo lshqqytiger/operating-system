@@ -6,10 +6,37 @@
 #include "mmu.h"
 #include "proc.h"
 #include "elf.h"
+#include "spinlock.h"
 #include "stddef.h"
+#include "stdbool.h"
 
 extern char data[]; // defined by kernel.ld
 pde_t* kpgdir;      // for use in scheduler()
+
+static struct
+{
+    struct spinlock lock;
+    struct ipte* entries[NPAGEFRAMES];
+    struct ipte nodes[NIPTENTRIES];
+    struct ipte* free;
+} iptable;
+
+// initialize inverted page table
+void iptinit(void)
+{
+    initlock(&iptable.lock, "iptable");
+    acquire(&iptable.lock);
+    // fill entries with NULL
+    memset(iptable.entries, 0, sizeof(struct ipte*) * NPAGEFRAMES);
+    // build free list
+    iptable.free = NULL;
+    for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
+    {
+        p->next      = iptable.free;
+        iptable.free = p;
+    }
+    release(&iptable.lock);
+}
 
 // Set up CPU's kernel segment descriptors.
 // Run once on entry on each CPU.
@@ -27,6 +54,75 @@ void seginit(void)
     c->gdt[SEG_UCODE] = SEG(STA_X | STA_R, 0, 0xffffffff, DPL_USER);
     c->gdt[SEG_UDATA] = SEG(STA_W, 0, 0xffffffff, DPL_USER);
     lgdt(c->gdt, sizeof(c->gdt));
+}
+
+static void iptadd(int pid, uint va, uint pa, int flags)
+{
+    if(!(flags & PTE_U)) // ignore supervisor mode page
+    {
+        return;
+    }
+
+    acquire(&iptable.lock);
+
+    if(iptable.free == NULL) // no more free nodes
+    {
+        panic("iptable is full");
+    }
+
+    // make new iptable entry
+    struct ipte* entry = iptable.free;
+    iptable.free       = entry->next;
+    entry->pid         = pid;
+    entry->vpn         = VPN(va);
+    entry->flags       = flags;
+    entry->next        = iptable.entries[PFN(pa)];
+
+    // add entry to inverted page table
+    iptable.entries[PFN(pa)] = iptable.free;
+
+    release(&iptable.lock);
+}
+
+static void iptremove(int pid, uint va, uint pa)
+{
+    acquire(&iptable.lock);
+
+    if(iptable.entries[PFN(pa)] == NULL) // this physical address has not been added
+    {
+        panic("invalid iptable entry");
+    }
+
+    struct ipte* prev = NULL;
+    struct ipte* curr = iptable.entries[PFN(pa)];
+    uint vpn          = VPN(va);
+
+    while(curr != NULL)
+    {
+        if(curr->pid != pid || curr->vpn != vpn) // not matched
+        {
+            prev = curr;
+            curr = curr->next;
+            continue;
+        }
+
+        if(prev == NULL) // first item (at head)
+        {
+            iptable.entries[PFN(pa)] = curr->next;
+        }
+        else
+        {
+            // connect link between prev & next
+            prev->next = curr->next;
+        }
+
+        // add curr to free list
+        curr->next   = iptable.free;
+        iptable.free = curr;
+        break;
+    }
+
+    release(&iptable.lock);
 }
 
 // Return the address of the PTE in page table pgdir
@@ -131,7 +227,7 @@ pde_t* setupkvm(void)
     for(k = kmap; k < &kmap[NELEM(kmap)]; k++)
         if(mappages(pgdir, k->virt, k->phys_end - k->phys_start, (uint)k->phys_start, k->perm) < 0)
         {
-            freevm(pgdir);
+            freevm(pgdir, myproc()->pid);
             return 0;
         }
     return pgdir;
@@ -177,7 +273,7 @@ void switchuvm(struct proc* p)
 
 // Load the initcode into address 0 of pgdir.
 // sz must be less than a page.
-void inituvm(pde_t* pgdir, char* init, uint sz)
+void inituvm(pde_t* pgdir, char* init, uint sz, int pid)
 {
     char* mem;
 
@@ -186,6 +282,10 @@ void inituvm(pde_t* pgdir, char* init, uint sz)
     mem = kalloc();
     memset(mem, 0, PGSIZE);
     mappages(pgdir, 0, PGSIZE, V2P(mem), PTE_W | PTE_U);
+    if(pid != 0)
+    {
+        iptadd(pid, 0, V2P(mem), PTE_W | PTE_U | PTE_P);
+    }
     memmove(mem, init, sz);
 }
 
@@ -232,16 +332,20 @@ int allocuvm(pde_t* pgdir, uint oldsz, uint newsz)
         if(mem == 0)
         {
             cprintf("allocuvm out of memory\n");
-            deallocuvm(pgdir, newsz, oldsz);
+            deallocuvm(pgdir, newsz, oldsz, myproc()->pid);
             return 0;
         }
         memset(mem, 0, PGSIZE);
         if(mappages(pgdir, (char*)a, PGSIZE, V2P(mem), PTE_W | PTE_U) < 0)
         {
             cprintf("allocuvm out of memory (2)\n");
-            deallocuvm(pgdir, newsz, oldsz);
+            deallocuvm(pgdir, newsz, oldsz, myproc()->pid);
             kfree(mem);
             return 0;
+        }
+        if(myproc() != NULL)
+        {
+            iptadd(myproc()->pid, a, V2P(mem), PTE_W | PTE_U | PTE_P);
         }
     }
     return newsz;
@@ -251,7 +355,7 @@ int allocuvm(pde_t* pgdir, uint oldsz, uint newsz)
 // newsz.  oldsz and newsz need not be page-aligned, nor does newsz
 // need to be less than oldsz.  oldsz can be larger than the actual
 // process size.  Returns the new process size.
-int deallocuvm(pde_t* pgdir, uint oldsz, uint newsz)
+int deallocuvm(pde_t* pgdir, uint oldsz, uint newsz, int pid)
 {
     pte_t* pte;
     uint a, pa;
@@ -270,6 +374,10 @@ int deallocuvm(pde_t* pgdir, uint oldsz, uint newsz)
             pa = PTE_ADDR(*pte);
             if(pa == 0)
                 panic("kfree");
+            if(*pte & PTE_U) // we check user mode pages only
+            {
+                iptremove(pid, a, pa);
+            }
             char* v = P2V(pa);
             kfree(v);
             *pte = 0;
@@ -280,13 +388,13 @@ int deallocuvm(pde_t* pgdir, uint oldsz, uint newsz)
 
 // Free a page table and all the physical memory pages
 // in the user part.
-void freevm(pde_t* pgdir)
+void freevm(pde_t* pgdir, int pid)
 {
     uint i;
 
     if(pgdir == 0)
         panic("freevm: no pgdir");
-    deallocuvm(pgdir, KERNBASE, 0);
+    deallocuvm(pgdir, KERNBASE, 0, pid);
     for(i = 0; i < NPDENTRIES; i++)
     {
         if(pgdir[i] & PTE_P)
@@ -312,7 +420,7 @@ void clearpteu(pde_t* pgdir, char* uva)
 
 // Given a parent process's page table, create a copy
 // of it for a child.
-pde_t* copyuvm(pde_t* pgdir, uint sz)
+pde_t* copyuvm(pde_t* pgdir, uint sz, int pid)
 {
     pde_t* d;
     pte_t* pte;
@@ -337,11 +445,12 @@ pde_t* copyuvm(pde_t* pgdir, uint sz)
             kfree(mem);
             goto bad;
         }
+        iptadd(pid, i, V2P(mem), flags | PTE_P);
     }
     return d;
 
 bad:
-    freevm(d);
+    freevm(d, pid);
     return 0;
 }
 
