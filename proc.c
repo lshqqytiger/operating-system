@@ -123,7 +123,7 @@ void userinit(void)
     initproc = p;
     if((p->pgdir = setupkvm()) == 0)
         panic("userinit: out of memory?");
-    inituvm(p->pgdir, _binary_initcode_start, (int)_binary_initcode_size);
+    inituvm(p->pgdir, _binary_initcode_start, (int)_binary_initcode_size, p->pid);
     p->sz = PGSIZE;
     memset(p->tf, 0, sizeof(*p->tf));
     p->tf->cs     = (SEG_UCODE << 3) | DPL_USER;
@@ -163,7 +163,7 @@ int growproc(int n)
     }
     else if(n < 0)
     {
-        if((sz = deallocuvm(curproc->pgdir, sz, sz + n)) == 0)
+        if((sz = deallocuvm(curproc->pgdir, sz, sz + n, curproc->pid)) == 0)
             return -1;
     }
     curproc->sz = sz;
@@ -187,7 +187,7 @@ int fork(void)
     }
 
     // Copy process state from proc.
-    if((np->pgdir = copyuvm(curproc->pgdir, curproc->sz)) == 0)
+    if((np->pgdir = copyuvm(curproc->pgdir, curproc->sz, np->pid)) == 0)
     {
         kfree(np->kstack);
         np->kstack = 0;
@@ -294,7 +294,7 @@ int wait(void)
                 pid = p->pid;
                 kfree(p->kstack);
                 p->kstack = 0;
-                freevm(p->pgdir);
+                freevm(p->pgdir, p->pid);
                 p->pid     = 0;
                 p->parent  = 0;
                 p->name[0] = 0;

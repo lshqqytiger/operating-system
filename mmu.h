@@ -84,9 +84,16 @@ struct segdesc
 // construct virtual address from indexes and offset
 #define PGADDR(d, t, o) ((uint)((d) << PDXSHIFT | (t) << PTXSHIFT | (o)))
 
+// page frame number
+#define PFN(pa) (pa / PGSIZE)
+// virtual page number
+#define VPN(va) (va / PGSIZE)
+
 // Page directory and page table constants.
-#define NPDENTRIES 1024 // # directory entries per page directory
-#define NPTENTRIES 1024 // # PTEs per page table
+#define NPDENTRIES 1024               // # directory entries per page directory
+#define NPTENTRIES 1024               // # PTEs per page table
+#define NPAGEFRAMES PFN(PHYSTOP)      // 0xEFFFF000
+#define NIPTENTRIES (NPAGEFRAMES * 1) // # inverted page table entries
 #include "memory.h"
 
 #define PTXSHIFT 12 // offset of PTX in a linear address
@@ -112,6 +119,14 @@ struct pfte
 {
     int pid;         // process id of owner of this page frame (-1: not allocated)
     uint start_tick; // cpu tick when this page frame was allocated to the process
+};
+
+struct ipte
+{
+    uint pid;          // owner pid
+    uint vpn;          // mapped virtual page number
+    ushort flags;      // permissions P/W/U
+    struct ipte* next; // chain
 };
 
 // Task state segment format
