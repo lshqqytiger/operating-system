@@ -21,24 +21,6 @@ static struct
     struct ipte* free;
 } iptable;
 
-// initialize inverted page table
-void iptinit(void)
-{
-    initlock(&iptable.lock, "iptable");
-    acquire(&iptable.lock);
-    // fill entries with NULL
-    memset(iptable.entries, 0, sizeof(struct ipte*) * NPAGEFRAMES);
-    // build free list
-    iptable.free = NULL;
-    for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
-    {
-        p->proc      = NULL;
-        p->next      = iptable.free;
-        iptable.free = p;
-    }
-    release(&iptable.lock);
-}
-
 // Set up CPU's kernel segment descriptors.
 // Run once on entry on each CPU.
 void seginit(void)
@@ -55,6 +37,24 @@ void seginit(void)
     c->gdt[SEG_UCODE] = SEG(STA_X | STA_R, 0, 0xffffffff, DPL_USER);
     c->gdt[SEG_UDATA] = SEG(STA_W, 0, 0xffffffff, DPL_USER);
     lgdt(c->gdt, sizeof(c->gdt));
+}
+
+// initialize inverted page table
+void iptinit(void)
+{
+    initlock(&iptable.lock, "iptable");
+    acquire(&iptable.lock);
+    // fill entries with NULL
+    memset(iptable.entries, 0, sizeof(struct ipte*) * NPAGEFRAMES);
+    // build free list
+    iptable.free = NULL;
+    for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
+    {
+        p->proc      = NULL;
+        p->next      = iptable.free;
+        iptable.free = p;
+    }
+    release(&iptable.lock);
 }
 
 // add new entry at inverted page table
