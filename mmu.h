@@ -85,9 +85,9 @@ struct segdesc
 #define PGADDR(d, t, o) ((uint)((d) << PDXSHIFT | (t) << PTXSHIFT | (o)))
 
 // page frame number
-#define PFN(pa) (pa / PGSIZE)
+#define PFN(pa) (pa / PGSIZE /*>> 12*/)
 // virtual page number
-#define VPN(va) (va / PGSIZE)
+#define VPN(va) (va / PGSIZE /*>> 12*/)
 
 // Page directory and page table constants.
 #define NPDENTRIES 1024               // # directory entries per page directory
@@ -103,14 +103,18 @@ struct segdesc
 #define PGROUNDDOWN(a) (((a)) & ~(PGSIZE - 1))
 
 // Page table/directory entry flags.
-#define PTE_P 0x001  // Present
-#define PTE_W 0x002  // Writeable
-#define PTE_U 0x004  // User
-#define PTE_PS 0x080 // Page Size
+#define PTE_P 0x001   // Present
+#define PTE_W 0x002   // Writeable
+#define PTE_U 0x004   // User
+#define PTE_PS 0x080  // Page Size
+#define PTE_COW 0x800 // Copy-on-Write
 
 // Address in page table or page directory entry
 #define PTE_ADDR(pte) ((uint)(pte) & ~0xFFF)
 #define PTE_FLAGS(pte) ((uint)(pte)&0xFFF)
+
+// offset part of virtual address
+#define VA_OFFSET(va) (va % PGSIZE /*& 0xFFF*/)
 
 #ifndef __ASSEMBLER__
 typedef uint pte_t;
