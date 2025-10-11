@@ -10,6 +10,7 @@ struct sleeplock;
 struct stat;
 struct superblock;
 struct pfte;
+struct ipte;
 
 // bio.c
 void binit(void);
@@ -176,6 +177,8 @@ void uartputc(int);
 // vm.c
 void iptinit(void);
 void seginit(void);
+void iptlookup(uint pa, int (*)(struct ipte*, uint, void*), void*);
+void hndlpgflt();
 void kvmalloc(void);
 pde_t* setupkvm(void);
 char* uva2ka(pde_t*, char*);

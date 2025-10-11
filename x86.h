@@ -106,6 +106,10 @@ static inline uint rcr2(void)
 
 static inline void lcr3(uint val) { asm volatile("movl %0,%%cr3" : : "r"(val)); }
 
+// https://c9x.me/x86/html/file_module_x86_id_144.html
+// invalidates TLB entry containing address m
+static inline void invlpg(uint m) { asm volatile("invlpg (%0)" : : "r"(m)); }
+
 // PAGEBREAK: 36
 //  Layout of the trap frame built on the stack by the
 //  hardware and by trapasm.S, and passed to trap().

@@ -74,6 +74,14 @@ void trap(struct trapframe* tf)
         lapiceoi();
         break;
 
+    case T_PGFLT:
+        // #PF second bit 0=read, 1=write
+        if(tf->err & 0x2) // write fault
+        {
+            hndlpgflt();
+            break;
+        }
+
     // PAGEBREAK: 13
     default:
         if(myproc() == 0 || (tf->cs & 3) == 0)
