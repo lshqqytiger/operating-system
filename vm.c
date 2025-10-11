@@ -81,7 +81,7 @@ static void iptadd(int pid, uint va, uint pa, int flags)
     ipte->next        = iptable.entries[PFN(pa)];
 
     // add entry to inverted page table
-    iptable.entries[PFN(pa)] = iptable.free;
+    iptable.entries[PFN(pa)] = ipte;
 
     release(&iptable.lock);
 }
