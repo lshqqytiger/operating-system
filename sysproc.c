@@ -119,7 +119,7 @@ int sys_dump_physmem_info(void)
         return 0;
     }
 
-    void* args[2] = {addr, &max_entries};
+    void* args[] = {addr, &max_entries};
     kdump(callback, args);
 
     return max_entries;
@@ -127,11 +127,11 @@ int sys_dump_physmem_info(void)
 
 int sys_vtop(void)
 {
-    char* va;
+    uint va;
     char* pa_out;
     char* flags_out;
 
-    if(argptr(0, &va, sizeof(void)) < 0)
+    if(argint(0, (int*)&va) < 0)
     {
         return -1;
     }
