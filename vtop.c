@@ -6,7 +6,7 @@ int main(int argc, char* argv[])
 {
     if(argc != 2)
     {
-        printf(STDOUT_FILENO, "usage: %s [ADDR]\n", argv[0]);
+        printf(STDOUT_FILENO, "usage: %s [VADDR]\n", argv[0]);
         exit();
     }
 
@@ -20,7 +20,7 @@ int main(int argc, char* argv[])
     uint va = strtoi(argv[1], NULL, radix);
     uint pa;
     uint flags;
-    if(vtop((void*)va, &pa, &flags) < 0)
+    if(vtop(va, &pa, &flags) < 0)
     {
         printf(STDERR_FILENO, "[vtop] vtop failed.\n");
         exit();

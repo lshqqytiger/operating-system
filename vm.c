@@ -56,6 +56,8 @@ void seginit(void)
     lgdt(c->gdt, sizeof(c->gdt));
 }
 
+
+// add new entry at inverted page table
 static void iptadd(int pid, uint va, uint pa, int flags)
 {
     if(!(flags & PTE_U)) // ignore supervisor mode page
@@ -71,12 +73,12 @@ static void iptadd(int pid, uint va, uint pa, int flags)
     }
 
     // make new iptable entry
-    struct ipte* entry = iptable.free;
-    iptable.free       = entry->next;
-    entry->pid         = pid;
-    entry->vpn         = VPN(va);
-    entry->flags       = flags;
-    entry->next        = iptable.entries[PFN(pa)];
+    struct ipte* ipte = iptable.free;
+    iptable.free      = ipte->next;
+    ipte->pid         = pid;
+    ipte->vpn         = VPN(va);
+    ipte->flags       = flags;
+    ipte->next        = iptable.entries[PFN(pa)];
 
     // add entry to inverted page table
     iptable.entries[PFN(pa)] = iptable.free;
@@ -84,6 +86,7 @@ static void iptadd(int pid, uint va, uint pa, int flags)
     release(&iptable.lock);
 }
 
+// remove matching item from inverted page table
 static void iptremove(int pid, uint va, uint pa)
 {
     acquire(&iptable.lock);
@@ -494,9 +497,8 @@ int copyout(pde_t* pgdir, uint va, void* p, uint len)
     return 0;
 }
 
-int sw_vtop(pde_t* pgdir, const void* va, uint* pa_out, uint* pte_flags_out)
+int sw_vtop(pde_t* pgdir, uint va, uint* pa_out, uint* pte_flags_out)
 {
-    uint addr = (uint)va;
     pde_t pde = pgdir[PDX(va)];
     if(!(pde & PTE_P) || // present bit of page directory entry
        !(pde & PTE_U))   // permission bit of page directory entry
@@ -513,7 +515,7 @@ int sw_vtop(pde_t* pgdir, const void* va, uint* pa_out, uint* pte_flags_out)
     }
 
     // construct physical address pfn(20)+offset(12)
-    *pa_out = PTE_ADDR(pte) | PTE_FLAGS(addr);
+    *pa_out = PTE_ADDR(pte) | PTE_FLAGS(va);
     // extract flag bits
     *pte_flags_out = PTE_FLAGS(pte);
 

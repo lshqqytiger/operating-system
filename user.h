@@ -26,7 +26,7 @@ int sleep(int);
 int uptime(void);
 int signal(int, void (*)(void));
 int dump_physmem_info(struct physmem_info*, int max_entries);
-int vtop(void*, uint*, uint*);
+int vtop(uint, uint*, uint*);
 int _shutdown(void);
 
 // ulib.c
