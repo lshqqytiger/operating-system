@@ -76,7 +76,7 @@ int exec(char* path, char** argv)
         if(argc >= MAXARG)
             goto bad;
         sp = (sp - (strlen(argv[argc]) + 1)) & ~3;
-        if(copyout(pgdir, sp, argv[argc], strlen(argv[argc]) + 1) < 0)
+        if(copyoutpgdir(pgdir, sp, argv[argc], strlen(argv[argc]) + 1) < 0)
             goto bad;
         ustack[3 + argc] = sp;
     }
@@ -87,7 +87,7 @@ int exec(char* path, char** argv)
     ustack[2] = sp - (argc + 1) * 4; // argv pointer
 
     sp -= (3 + argc + 1) * 4;
-    if(copyout(pgdir, sp, ustack, (3 + argc + 1) * 4) < 0)
+    if(copyoutpgdir(pgdir, sp, ustack, (3 + argc + 1) * 4) < 0)
         goto bad;
 
     // Save program name for debugging.
@@ -103,6 +103,8 @@ int exec(char* path, char** argv)
     curproc->tf->eip = elf.entry; // main
     curproc->tf->esp = sp;
     switchuvm(curproc);
+    // flush all entries in TLB since they are no longer valid
+    tlbflush(curproc->pid);
     freevm(oldpgdir, curproc->pid);
     return 0;
 

@@ -13,6 +13,7 @@
 extern char data[]; // defined by kernel.ld
 pde_t* kpgdir;      // for use in scheduler()
 
+// inverted page table
 static struct
 {
     struct spinlock lock;
@@ -20,6 +21,15 @@ static struct
     struct ipte nodes[NIPTENTRIES];
     struct ipte* free;
 } iptable;
+
+// software-based translation look-aside buffer
+static struct
+{
+    struct spinlock lock;
+    struct tlbe entries[NTLB];
+    uint num_lookups;
+    uint num_hits;
+} tlb;
 
 // Set up CPU's kernel segment descriptors.
 // Run once on entry on each CPU.
@@ -39,13 +49,102 @@ void seginit(void)
     lgdt(c->gdt, sizeof(c->gdt));
 }
 
+void tlbinit(void)
+{
+    initlock(&tlb.lock, "tlb");
+
+    acquire(&tlb.lock);
+
+    // invalidate all entries
+    for(int i = 0; i < NTLB; ++i)
+    {
+        tlb.entries[i].pid = -1;
+    }
+
+    tlb.num_lookups = 0;
+    tlb.num_hits    = 0;
+
+    release(&tlb.lock);
+}
+
+// assume that tlb lock is already acquired before calling tlbget()
+static struct tlbe* tlbget(int pid, uint vpn)
+{
+    return &tlb.entries[((vpn << 1) ^ pid) & (NTLB - 1)];
+}
+
+// lookup TLB and return (pfn, flags)
+static int tlblookup(int pid, uint vpn, uint* pfn, uint* flags)
+{
+    acquire(&tlb.lock);
+
+    ++tlb.num_lookups;
+
+    struct tlbe* tlbe = tlbget(pid, vpn);
+    if(tlbe->pid != pid || tlbe->vpn != vpn) // not found (TLB miss)
+    {
+        release(&tlb.lock);
+        return -1;
+    }
+
+    *pfn   = tlbe->pfn;
+    *flags = tlbe->flags;
+    ++tlb.num_hits;
+
+    release(&tlb.lock);
+    return 0;
+}
+
+// insert new mapping (pid, vpn) -> (pfn, flags)
+static void tlbadd(int pid, uint vpn, uint pfn, uint flags)
+{
+    acquire(&tlb.lock);
+
+    struct tlbe* tlbe = tlbget(pid, vpn);
+    tlbe->pid         = pid;
+    tlbe->vpn         = vpn;
+    tlbe->pfn         = pfn;
+    tlbe->flags       = flags;
+
+    release(&tlb.lock);
+}
+
+// invalidate TLB entry (pid, vpn)
+static void tlbinvalidate(int pid, uint vpn)
+{
+    acquire(&tlb.lock);
+
+    tlbget(pid, vpn)->pid = -1;
+
+    release(&tlb.lock);
+}
+
+// invalidate TLB entry (pid, *)
+void tlbflush(int pid)
+{
+    acquire(&tlb.lock);
+
+    for(int i = 0; i < NTLB; ++i)
+    {
+        if(tlb.entries[i].pid == pid)
+        {
+            tlb.entries[i].pid = -1;
+        }
+    }
+
+    release(&tlb.lock);
+}
+
 // initialize inverted page table
 void iptinit(void)
 {
     initlock(&iptable.lock, "iptable");
+
     acquire(&iptable.lock);
+
     // fill entries with NULL
     memset(iptable.entries, 0, sizeof(struct ipte*) * NPAGEFRAMES);
+
     // build free list
     iptable.free = NULL;
     for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
@@ -54,6 +153,7 @@ void iptinit(void)
         p->next      = iptable.free;
         iptable.free = p;
     }
+
     release(&iptable.lock);
 }
 
@@ -135,7 +235,9 @@ static pte_t* walkpgdir(pde_t* pgdir, const void* va, bool alloc)
     else
     {
         if(!alloc || (pgtab = (pte_t*)kalloc()) == NULL)
+        {
             return NULL;
+        }
         // Make sure all those PTE_P bits are zero.
         memset(pgtab, 0, PGSIZE);
         // The permissions here are overly generous, but they can
@@ -195,7 +297,10 @@ void hndlpgflt()
 
     // new page table entry
     *pte = V2P(mem) | ((PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW);
-    invlpg(va);
+    // invalidate TLB entry for va
+    invlpg(PGROUNDDOWN(va));
+    // invalidate software-based TLB entry (pid, VPN(va))
+    tlbinvalidate(myproc()->pid, VPN(va));
 
     acquire(&iptable.lock);
 
@@ -216,6 +321,44 @@ void hndlpgflt()
     }
 
     release(&iptable.lock);
+}
+
+int sw_vtop(struct proc* proc, uint va, uint* pa_out, uint* pte_flags_out)
+{
+    uint pfn;
+    uint flags;
+    if(tlblookup(proc->pid, VPN(va), &pfn, &flags) < 0) // TLB miss
+    {
+        pde_t pde = proc->pgdir[PDX(va)];
+        if(!(pde & PTE_P) ||   // present bit of page directory entry
+           (pde & PTE_U) == 0) // permission bit of page directory entry
+        {
+            return -1;
+        }
+
+        pte_t* pgtable = (pte_t*)P2V(PTE_ADDR(pde));
+        pte_t pte      = pgtable[PTX(va)];
+        if(!(pte & PTE_P) ||   // present bit of page table entry
+           (pte & PTE_U) == 0) // permission bit of page table entry
+        {
+            return -1;
+        }
+
+        pfn = PFN(pte);
+        // extract flag bits
+        flags = PTE_FLAGS(pte);
+
+        tlbadd(proc->pid, VPN(va), pfn, flags);
+    }
+
+    // construct physical address pfn(20)+offset(12)
+    *pa_out = PFBASE(pfn) | VA_OFFSET(va);
+    if(pte_flags_out != NULL)
+    {
+        *pte_flags_out = flags;
+    }
+
+    return 0;
 }
 
 // Create PTEs for virtual addresses starting at va that refer to
@@ -412,6 +555,7 @@ int allocuvm(pde_t* pgdir, uint oldsz, uint newsz)
         if(myproc() != NULL) // pgdir == myproc()->pgdir
         {
             iptadd(myproc(), a, V2P(mem));
+            tlbinvalidate(myproc()->pid, VPN(a));
         }
     }
     return newsz;
@@ -473,6 +617,8 @@ int deallocuvm(pde_t* pgdir, uint oldsz, uint newsz, int pid)
                 kfree(P2V(pa));
             }
             *pte = 0;
+            // invalidate TLB entry (pid, VPN(a))
+            tlbinvalidate(pid, VPN(a));
         }
     }
     return newsz;
@@ -498,21 +644,9 @@ void freevm(pde_t* pgdir, int pid)
     kfree((char*)pgdir);
 }
 
-// Clear PTE_U on a page. Used to create an inaccessible
-// page beneath the user stack.
-void clearpteu(pde_t* pgdir, char* uva)
-{
-    pte_t* pte;
-
-    pte = walkpgdir(pgdir, uva, false);
-    if(pte == 0)
-        panic("clearpteu");
-    *pte &= ~PTE_U;
-}
-
 // Given a parent process's page table, create a copy
 // of it for a child.
-pde_t* copyuvm(pde_t* pgdir, struct proc* proc, uint sz)
+pde_t* copyuvm(struct proc* parent, struct proc* child, uint sz)
 {
     pde_t* d;
     pte_t* pte;
@@ -522,10 +656,14 @@ pde_t* copyuvm(pde_t* pgdir, struct proc* proc, uint sz)
         return 0;
     for(i = 0; i < sz; i += PGSIZE)
     {
-        if((pte = walkpgdir(pgdir, (void*)i, false)) == NULL)
+        if((pte = walkpgdir(parent->pgdir, (void*)i, false)) == NULL)
+        {
             panic("copyuvm: pte should exist");
+        }
         if((*pte & PTE_P) == 0)
+        {
             panic("copyuvm: page not present");
+        }
 
         pa = PTE_ADDR(*pte);
         if((*pte & PTE_U) == 0) // provide full copy for supervisor mode pages
@@ -556,43 +694,92 @@ pde_t* copyuvm(pde_t* pgdir, struct proc* proc, uint sz)
         }
         // invalidate TLB entry for address i to ensure that the permission change is applied
         invlpg(i);
-        iptadd(proc, i, pa);
+        // add pa -> address i mapping to inverted page table
+        iptadd(child, i, pa);
+        // invalidate software-based TLB entry
+        tlbinvalidate(parent->pid, VPN(i));
     }
     return d;
 
 bad:
-    freevm(d, proc->pid);
+    freevm(d, child->pid);
     return 0;
 }
 
 // PAGEBREAK!
-//  Map user virtual address to kernel address.
-char* uva2ka(pde_t* pgdir, char* uva)
+
+// Copy len bytes from p to user address va in page table pgdir.
+// Most useful when pgdir is not the current page table.
+// sw_vtop() ensures this only works for PTE_U pages.
+int copyout(struct proc* proc, uint va, void* p, uint len)
+{
+    char* buf;
+    uint n;
+
+    buf = (char*)p;
+    while(len > 0)
+    {
+        uint pa;
+        uint flags;
+        if(sw_vtop(proc, va, &pa, &flags) < 0) // lookup page table
+        {
+            return -1;
+        }
+        if((flags & PTE_COW) != 0) // destination is copy-on-write
+        {
+            // ignore for now because it is hard to handle
+            panic("not implemented");
+        }
+
+        n = PGSIZE - VA_OFFSET(va);
+        if(n > len)
+            n = len;
+
+        memmove((char*)P2V(pa), buf, n);
+        len -= n;
+        buf += n;
+        va = (uint)PGROUNDDOWN(va) + PGSIZE;
+    }
+    return 0;
+}
+
+// === API for exec() ===
+// these apis bypass software-based TLB
+
+// Clear PTE_U on a page. Used to create an inaccessible
+// page beneath the user stack.
+void clearpteu(pde_t* pgdir, char* uva)
 {
     pte_t* pte;
 
     pte = walkpgdir(pgdir, uva, false);
-    if((*pte & PTE_P) == 0)
-        return 0;
-    if((*pte & PTE_U) == 0)
-        return 0;
-    return (char*)P2V(PTE_ADDR(*pte));
+    if(pte == 0)
+        panic("clearpteu");
+    *pte &= ~PTE_U;
 }
 
-// Copy len bytes from p to user address va in page table pgdir.
-// Most useful when pgdir is not the current page table.
-// uva2ka ensures this only works for PTE_U pages.
-int copyout(pde_t* pgdir, uint va, void* p, uint len)
+// copyout bypassing software-based TLB
+// used by exec()
+int copyoutpgdir(pde_t* pgdir, uint va, void* p, uint len)
 {
-    char *buf, *pa0;
+    char* buf;
     uint n, va0;
 
     buf = (char*)p;
     while(len > 0)
     {
-        va0        = (uint)PGROUNDDOWN(va);
+        va0 = (uint)PGROUNDDOWN(va);
+
         pte_t* pte = walkpgdir(pgdir, (void*)va0, false);
         if(pte == NULL)
+        {
+            return -1;
+        }
+        if((*pte & PTE_P) == 0)
+        {
+            return -1;
+        }
+        if((*pte & PTE_U) == 0)
         {
             return -1;
         }
@@ -602,44 +789,15 @@ int copyout(pde_t* pgdir, uint va, void* p, uint len)
             panic("not implemented");
         }
 
-        pa0 = uva2ka(pgdir, (char*)va0);
-        if(pa0 == NULL)
-        {
-            return -1;
-        }
         n = PGSIZE - (va - va0);
         if(n > len)
             n = len;
-        memmove(pa0 + (va - va0), buf, n);
+
+        memmove((char*)P2V(PTE_ADDR(*pte)) + (va - va0), buf, n);
         len -= n;
         buf += n;
         va = va0 + PGSIZE;
     }
-    return 0;
-}
-
-int sw_vtop(pde_t* pgdir, uint va, uint* pa_out, uint* pte_flags_out)
-{
-    pde_t pde = pgdir[PDX(va)];
-    if(!(pde & PTE_P) ||   // present bit of page directory entry
-       (pde & PTE_U) == 0) // permission bit of page directory entry
-    {
-        return -1;
-    }
-
-    pte_t* pgtable = (pte_t*)P2V(PTE_ADDR(pde));
-    pte_t pte      = pgtable[PTX(va)];
-    if(!(pte & PTE_P) ||   // present bit of page table entry
-       (pte & PTE_U) == 0) // permission bit of page table entry
-    {
-        return -1;
-    }
-
-    // construct physical address pfn(20)+offset(12)
-    *pa_out = PTE_ADDR(pte) | VA_OFFSET(va);
-    // extract flag bits
-    *pte_flags_out = PTE_FLAGS(pte);
-
     return 0;
 }
 

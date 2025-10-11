@@ -194,7 +194,7 @@ int fork(void)
     }
 
     // Copy process state from proc.
-    if((np->pgdir = copyuvm(curproc->pgdir, np, curproc->sz)) == 0)
+    if((np->pgdir = copyuvm(curproc, np, curproc->sz)) == 0)
     {
         kfree(np->kstack);
         np->kstack = 0;

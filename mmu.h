@@ -88,6 +88,8 @@ struct segdesc
 #define PFN(pa) (pa / PGSIZE /*>> 12*/)
 // virtual page number
 #define VPN(va) (va / PGSIZE /*>> 12*/)
+// base address of the page frame that pfn refers to
+#define PFBASE(pfn) (pfn * PGSIZE /*<< 12*/)
 // virtual address of base of the page that vpn refers to
 #define VPBASE(vpn) (vpn * PGSIZE /*<< 12*/)
 
@@ -121,17 +123,28 @@ struct segdesc
 #ifndef __ASSEMBLER__
 typedef uint pte_t;
 
+// page frame table entry
 struct pfte
 {
     int pid;         // process id of owner of this page frame (-1: not allocated)
     uint start_tick; // cpu tick when this page frame was allocated to the process
 };
 
+// inverted page table entry
 struct ipte
 {
     struct proc* proc; // pointer to pcb of owner process
     uint vpn;          // mapped virtual page number
     struct ipte* next; // chain
+};
+
+// translation look-aside buffer entry
+struct tlbe
+{
+    int pid;    // owner pid
+    uint vpn;   // mapped virtual page number
+    uint pfn;   // page frame number
+    uint flags; // flags
 };
 
 // Task state segment format

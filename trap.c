@@ -68,7 +68,7 @@ void trap(struct trapframe* tf)
 
                     uint sp   = tf->esp;
                     uint stub = sp - sizeof(tramp);
-                    if(copyout(myproc()->pgdir, stub, tramp, sizeof(tramp)) < 0)
+                    if(copyout(myproc(), stub, tramp, sizeof(tramp)) < 0)
                     {
                         exit();
                         break;
@@ -76,7 +76,7 @@ void trap(struct trapframe* tf)
 
                     uint ra = stub;
                     sp      = stub - sizeof(ra);
-                    if(copyout(myproc()->pgdir, sp, &ra, sizeof(ra)) < 0)
+                    if(copyout(myproc(), sp, &ra, sizeof(ra)) < 0)
                     {
                         exit();
                         break;
