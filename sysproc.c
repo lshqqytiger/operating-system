@@ -159,3 +159,60 @@ int sys_vtop(void)
 
     return 0;
 }
+
+int sys_phys2virt(void)
+{
+    uint pa;
+    char* out;
+    int max;
+
+    if(argint(0, (int*)&pa) < 0)
+    {
+        return -1;
+    }
+    if(argint(2, &max) < 0)
+    {
+        return -1;
+    }
+    if(argptr(1, &out, sizeof(struct vlist) * max) < 0)
+    {
+        return -1;
+    }
+
+    int callback(struct ipte * ipte, uint pfn, void* args)
+    {
+        int* num_entries   = (int*)((void**)args)[1];
+        struct vlist* item = (struct vlist*)((void**)args)[0] + *num_entries;
+        int max            = *(int*)((void**)args)[2];
+
+        item->pfn   = pfn;
+        item->pid   = ipte->pid;
+        item->vpn   = ipte->vpn;
+        item->flags = ipte->flags;
+
+        if(++*num_entries == max)
+        {
+            return -1;
+        }
+
+        return 0;
+    }
+
+    struct vlist list[max];
+
+    int num_entries = 0;
+    void* args[]    = {list, &num_entries, &max};
+    iptlookup(pa, callback, args);
+
+    for(int i = 0; i < num_entries; ++i)
+    {
+        list[i].refcnt = num_entries;
+    }
+
+    if(copyout(myproc()->pgdir, (uint)out, list, sizeof(struct vlist) * num_entries) < 0)
+    {
+        return -1;
+    }
+
+    return num_entries;
+}

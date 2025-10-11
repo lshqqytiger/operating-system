@@ -188,6 +188,7 @@ UPROGS=\
 	_memstress\
 	_memtest\
 	_vtop\
+	_pfind\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
