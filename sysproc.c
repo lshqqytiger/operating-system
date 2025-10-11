@@ -106,7 +106,7 @@ int sys_dump_physmem_info(void)
         buffer.pid         = pfte->pid;
         buffer.start_tick  = pfte->start_tick;
 
-        if(copyout(myproc()->pgdir, addr + idx * sizeof(buffer), &buffer, sizeof(buffer)) < 0)
+        if(copyout(myproc(), addr + idx * sizeof(buffer), &buffer, sizeof(buffer)) < 0)
         {
             return -1;
         }
@@ -146,13 +146,13 @@ int sys_vtop(void)
 
     uint pa;
     uint flags;
-    sw_vtop(myproc()->pgdir, va, &pa, &flags);
+    sw_vtop(myproc(), va, &pa, &flags);
 
-    if(copyout(myproc()->pgdir, (uint)pa_out, &pa, sizeof(pa)) < 0)
+    if(copyout(myproc(), (uint)pa_out, &pa, sizeof(pa)) < 0)
     {
         return -1;
     }
-    if(copyout(myproc()->pgdir, (uint)flags_out, &flags, sizeof(flags)) < 0)
+    if(copyout(myproc(), (uint)flags_out, &flags, sizeof(flags)) < 0)
     {
         return -1;
     }
@@ -209,7 +209,7 @@ int sys_phys2virt(void)
         list[i].refcnt = num_entries;
     }
 
-    if(copyout(myproc()->pgdir, (uint)out, list, sizeof(struct vlist) * num_entries) < 0)
+    if(copyout(myproc(), (uint)out, list, sizeof(struct vlist) * num_entries) < 0)
     {
         return -1;
     }

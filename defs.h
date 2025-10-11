@@ -175,10 +175,13 @@ void uartintr(void);
 void uartputc(int);
 
 // vm.c
-void iptinit(void);
 void seginit(void);
+void tlbinit(void);
+void tlbflush(int);
+void iptinit(void);
 void iptlookup(uint pa, int (*)(struct ipte*, uint, int, void*), void*);
 void hndlpgflt();
+int sw_vtop(struct proc*, uint, uint*, uint*);
 void kvmalloc(void);
 pde_t* setupkvm(void);
 char* uva2ka(pde_t*, char*);
@@ -187,12 +190,12 @@ int deallocuvm(pde_t*, uint, uint, int);
 void freevm(pde_t*, int);
 void inituvm(struct proc*, char*, uint);
 int loaduvm(pde_t*, char*, struct inode*, uint, uint);
-pde_t* copyuvm(pde_t*, struct proc*, uint);
+pde_t* copyuvm(struct proc*, struct proc*, uint);
 void switchuvm(struct proc*);
 void switchkvm(void);
-int copyout(pde_t*, uint, void*, uint);
+int copyout(struct proc*, uint, void*, uint);
 void clearpteu(pde_t* pgdir, char* uva);
-int sw_vtop(pde_t*, uint, uint*, uint*);
+int copyoutpgdir(pde_t* pgdir, uint va, void* p, uint len);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x) / sizeof((x)[0]))
