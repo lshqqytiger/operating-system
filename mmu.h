@@ -88,6 +88,8 @@ struct segdesc
 #define PFN(pa) (pa / PGSIZE /*>> 12*/)
 // virtual page number
 #define VPN(va) (va / PGSIZE /*>> 12*/)
+// virtual address of base of the page that vpn refers to
+#define VPBASE(vpn) (vpn * PGSIZE /*<< 12*/)
 
 // Page directory and page table constants.
 #define NPDENTRIES 1024               // # directory entries per page directory
@@ -127,9 +129,8 @@ struct pfte
 
 struct ipte
 {
-    uint pid;          // owner pid
+    struct proc* proc; // pointer to pcb of owner process
     uint vpn;          // mapped virtual page number
-    ushort flags;      // permissions P/W/U
     struct ipte* next; // chain
 };
 

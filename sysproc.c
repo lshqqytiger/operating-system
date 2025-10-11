@@ -96,15 +96,15 @@ int sys_dump_physmem_info(void)
         max_entries = NPFTENTRIES;
     }
 
-    int callback(struct pfte * entry, int idx, void* args)
+    int callback(struct pfte * pfte, int idx, void* args)
     {
         uint addr       = (uint)((void**)args)[0];
         int max_entries = *(int*)((void**)args)[1];
 
         struct physmem_info buffer;
         buffer.frame_index = idx;
-        buffer.pid         = entry->pid;
-        buffer.start_tick  = entry->start_tick;
+        buffer.pid         = pfte->pid;
+        buffer.start_tick  = pfte->start_tick;
 
         if(copyout(myproc()->pgdir, addr + idx * sizeof(buffer), &buffer, sizeof(buffer)) < 0)
         {
@@ -179,16 +179,16 @@ int sys_phys2virt(void)
         return -1;
     }
 
-    int callback(struct ipte * ipte, uint pfn, void* args)
+    int callback(struct ipte * ipte, uint pfn, int flags, void* args)
     {
         int* num_entries   = (int*)((void**)args)[1];
         struct vlist* item = (struct vlist*)((void**)args)[0] + *num_entries;
         int max            = *(int*)((void**)args)[2];
 
         item->pfn   = pfn;
-        item->pid   = ipte->pid;
+        item->pid   = ipte->proc->pid;
         item->vpn   = ipte->vpn;
-        item->flags = ipte->flags;
+        item->flags = flags;
 
         if(++*num_entries == max)
         {

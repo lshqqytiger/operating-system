@@ -32,6 +32,7 @@ void iptinit(void)
     iptable.free = NULL;
     for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
     {
+        p->proc      = NULL;
         p->next      = iptable.free;
         iptable.free = p;
     }
@@ -57,13 +58,8 @@ void seginit(void)
 }
 
 // add new entry at inverted page table
-static void iptadd(int pid, uint va, uint pa, int flags)
+static void iptadd(struct proc* proc, uint va, uint pa)
 {
-    if((flags & PTE_U) == 0) // ignore supervisor mode page
-    {
-        return;
-    }
-
     acquire(&iptable.lock);
 
     if(iptable.free == NULL) // no more free nodes
@@ -74,9 +70,8 @@ static void iptadd(int pid, uint va, uint pa, int flags)
     // make new iptable entry
     struct ipte* ipte = iptable.free;
     iptable.free      = ipte->next;
-    ipte->pid         = pid;
+    ipte->proc        = proc;
     ipte->vpn         = VPN(va);
-    ipte->flags       = flags;
     ipte->next        = iptable.entries[PFN(pa)];
 
     // add entry to inverted page table
@@ -102,7 +97,7 @@ static struct ipte* iptpop(int pid, uint va, uint pa)
 
     while(curr != NULL)
     {
-        if(curr->pid != pid || curr->vpn != vpn) // not matched
+        if(curr->proc->pid != pid || curr->vpn != vpn) // not matched
         {
             prev = curr;
             curr = curr->next;
@@ -124,29 +119,10 @@ static struct ipte* iptpop(int pid, uint va, uint pa)
     return curr;
 }
 
-// iterate over an entry (linked list) of inverted page table
-void iptlookup(uint pa, int (*callback)(struct ipte*, uint, void* args), void* args)
-{
-    acquire(&iptable.lock);
-
-    uint pfn          = PFN(pa);
-    struct ipte* ipte = iptable.entries[pfn];
-    while(ipte != NULL)
-    {
-        if(callback(ipte, pfn, args) < 0) // early break
-        {
-            break;
-        }
-        ipte = ipte->next;
-    }
-
-    release(&iptable.lock);
-}
-
 // Return the address of the PTE in page table pgdir
 // that corresponds to virtual address va.  If alloc!=0,
 // create any required page table pages.
-static pte_t* walkpgdir(pde_t* pgdir, const void* va, int alloc)
+static pte_t* walkpgdir(pde_t* pgdir, const void* va, bool alloc)
 {
     pde_t* pde;
     pte_t* pgtab;
@@ -158,7 +134,7 @@ static pte_t* walkpgdir(pde_t* pgdir, const void* va, int alloc)
     }
     else
     {
-        if(!alloc || (pgtab = (pte_t*)kalloc()) == 0)
+        if(!alloc || (pgtab = (pte_t*)kalloc()) == NULL)
             return NULL;
         // Make sure all those PTE_P bits are zero.
         memset(pgtab, 0, PGSIZE);
@@ -170,13 +146,37 @@ static pte_t* walkpgdir(pde_t* pgdir, const void* va, int alloc)
     return &pgtab[PTX(va)];
 }
 
+// iterate over an entry (linked list) of inverted page table
+void iptlookup(uint pa, int (*callback)(struct ipte*, uint, int, void*), void* args)
+{
+    acquire(&iptable.lock);
+
+    uint pfn          = PFN(pa);
+    struct ipte* ipte = iptable.entries[pfn];
+    while(ipte != NULL)
+    {
+        pte_t* pte = walkpgdir(ipte->proc->pgdir, (void*)VPBASE(ipte->vpn), false);
+        if(pte == NULL)
+        {
+            panic("malformed inverted page table");
+        }
+        if(callback(ipte, pfn, PTE_FLAGS(*pte), args) < 0) // early break
+        {
+            break;
+        }
+        ipte = ipte->next;
+    }
+
+    release(&iptable.lock);
+}
+
 // handle write faults (CoW)
 void hndlpgflt()
 {
     // read virtual address from CR2 register
     uint va = rcr2();
     // find page table entry
-    pte_t* pte = walkpgdir(myproc()->pgdir, (void*)va, 0);
+    pte_t* pte = walkpgdir(myproc()->pgdir, (void*)va, false);
     if(pte == NULL ||         // no corresponding page table entry
        (*pte & PTE_COW) == 0) // this page is not allowed to copy-on-write
     {
@@ -194,7 +194,7 @@ void hndlpgflt()
     memmove(mem, P2V(pa), PGSIZE);
 
     // new page table entry
-    *pte = V2P(mem) | ((/*PTE_FLAGS(*pte)*/ PTE_P | PTE_U | PTE_W) & ~PTE_COW);
+    *pte = V2P(mem) | ((PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW);
     invlpg(va);
 
     acquire(&iptable.lock);
@@ -230,7 +230,7 @@ static int mappages(pde_t* pgdir, void* va, uint size, uint pa, int perm)
     last = (char*)PGROUNDDOWN(((uint)va) + size - 1);
     for(;;)
     {
-        if((pte = walkpgdir(pgdir, a, 1)) == NULL)
+        if((pte = walkpgdir(pgdir, a, true)) == NULL)
             return -1;
         if(*pte & PTE_P)
             panic("remap");
@@ -339,7 +339,7 @@ void switchuvm(struct proc* p)
 
 // Load the initcode into address 0 of pgdir.
 // sz must be less than a page.
-void inituvm(pde_t* pgdir, char* init, uint sz, int pid)
+void inituvm(struct proc* proc, char* init, uint sz)
 {
     char* mem;
 
@@ -347,10 +347,10 @@ void inituvm(pde_t* pgdir, char* init, uint sz, int pid)
         panic("inituvm: more than a page");
     mem = kalloc();
     memset(mem, 0, PGSIZE);
-    mappages(pgdir, 0, PGSIZE, V2P(mem), PTE_W | PTE_U);
-    if(pid != 0)
+    mappages(proc->pgdir, 0, PGSIZE, V2P(mem), PTE_W | PTE_U);
+    if(proc->pid != 0)
     {
-        iptadd(pid, 0, V2P(mem), PTE_W | PTE_U | PTE_P);
+        iptadd(proc, 0, V2P(mem));
     }
     memmove(mem, init, sz);
 }
@@ -366,7 +366,7 @@ int loaduvm(pde_t* pgdir, char* addr, struct inode* ip, uint offset, uint sz)
         panic("loaduvm: addr must be page aligned");
     for(i = 0; i < sz; i += PGSIZE)
     {
-        if((pte = walkpgdir(pgdir, addr + i, 0)) == NULL)
+        if((pte = walkpgdir(pgdir, addr + i, false)) == NULL)
             panic("loaduvm: address should exist");
         pa = PTE_ADDR(*pte);
         if(sz - i < PGSIZE)
@@ -409,9 +409,9 @@ int allocuvm(pde_t* pgdir, uint oldsz, uint newsz)
             kfree(mem);
             return 0;
         }
-        if(myproc() != NULL)
+        if(myproc() != NULL) // pgdir == myproc()->pgdir
         {
-            iptadd(myproc()->pid, a, V2P(mem), PTE_W | PTE_U | PTE_P);
+            iptadd(myproc(), a, V2P(mem));
         }
     }
     return newsz;
@@ -434,7 +434,7 @@ int deallocuvm(pde_t* pgdir, uint oldsz, uint newsz, int pid)
     a = PGROUNDUP(newsz);
     for(; a < oldsz; a += PGSIZE)
     {
-        pte = walkpgdir(pgdir, (char*)a, 0);
+        pte = walkpgdir(pgdir, (char*)a, false);
         if(pte == NULL)
         {
             a = PGADDR(PDX(a) + 1, 0, 0) - PGSIZE;
@@ -504,7 +504,7 @@ void clearpteu(pde_t* pgdir, char* uva)
 {
     pte_t* pte;
 
-    pte = walkpgdir(pgdir, uva, 0);
+    pte = walkpgdir(pgdir, uva, false);
     if(pte == 0)
         panic("clearpteu");
     *pte &= ~PTE_U;
@@ -512,7 +512,7 @@ void clearpteu(pde_t* pgdir, char* uva)
 
 // Given a parent process's page table, create a copy
 // of it for a child.
-pde_t* copyuvm(pde_t* pgdir, uint sz, int pid)
+pde_t* copyuvm(pde_t* pgdir, struct proc* proc, uint sz)
 {
     pde_t* d;
     pte_t* pte;
@@ -522,7 +522,7 @@ pde_t* copyuvm(pde_t* pgdir, uint sz, int pid)
         return 0;
     for(i = 0; i < sz; i += PGSIZE)
     {
-        if((pte = walkpgdir(pgdir, (void*)i, 0)) == 0)
+        if((pte = walkpgdir(pgdir, (void*)i, false)) == NULL)
             panic("copyuvm: pte should exist");
         if((*pte & PTE_P) == 0)
             panic("copyuvm: page not present");
@@ -556,12 +556,12 @@ pde_t* copyuvm(pde_t* pgdir, uint sz, int pid)
         }
         // invalidate TLB entry for address i to ensure that the permission change is applied
         invlpg(i);
-        iptadd(pid, i, pa, flags | PTE_P);
+        iptadd(proc, i, pa);
     }
     return d;
 
 bad:
-    freevm(d, pid);
+    freevm(d, proc->pid);
     return 0;
 }
 
@@ -571,7 +571,7 @@ char* uva2ka(pde_t* pgdir, char* uva)
 {
     pte_t* pte;
 
-    pte = walkpgdir(pgdir, uva, 0);
+    pte = walkpgdir(pgdir, uva, false);
     if((*pte & PTE_P) == 0)
         return 0;
     if((*pte & PTE_U) == 0)
@@ -591,7 +591,7 @@ int copyout(pde_t* pgdir, uint va, void* p, uint len)
     while(len > 0)
     {
         va0        = (uint)PGROUNDDOWN(va);
-        pte_t* pte = walkpgdir(pgdir, (void*)va0, 0);
+        pte_t* pte = walkpgdir(pgdir, (void*)va0, false);
         if(pte == NULL)
         {
             return -1;
