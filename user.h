@@ -1,6 +1,7 @@
 struct stat;
 struct rtcdate;
 struct physmem_info;
+struct vlist;
 
 // system calls
 int fork(void);
@@ -27,6 +28,7 @@ int uptime(void);
 int signal(int, void (*)(void));
 int dump_physmem_info(struct physmem_info*, int max_entries);
 int vtop(uint, uint*, uint*);
+int phys2virt(uint, struct vlist*, int);
 int _shutdown(void);
 
 // ulib.c

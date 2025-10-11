@@ -100,6 +100,7 @@ extern int sys_signal(void);
 extern int sys_sigreturn(void);
 extern int sys_dump_physmem_info(void);
 extern int sys_vtop(void);
+extern int sys_phys2virt(void);
 extern int sys_shutdown(void);
 
 static int (*syscalls[])(void) = {
@@ -149,6 +150,7 @@ static int (*syscalls[])(void) = {
     [SYS_sigreturn] sys_sigreturn,
     [SYS_dump_physmem_info] sys_dump_physmem_info,
     [SYS_vtop] sys_vtop,
+    [SYS_phys2virt] sys_phys2virt,
     [SYS__shutdown] sys_shutdown,
 };
 
