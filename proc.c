@@ -7,6 +7,12 @@
 #include "proc.h"
 #include "spinlock.h"
 #include "signal.h"
+#include "sleeplock.h"
+#include "fs.h"
+#include "file.h"
+#include "device.h"
+#include "stddef.h"
+#include "stdbool.h"
 
 struct
 {
@@ -21,8 +27,14 @@ extern void forkret(void);
 extern void trapret(void);
 
 static void wakeup1(void* chan);
+static int procread(struct inode* ip, char* dst, int n);
 
-void pinit(void) { initlock(&ptable.lock, "ptable"); }
+void pinit(void)
+{
+    initlock(&ptable.lock, "ptable");
+    devsw[DEV_PROC].write = NULL;
+    devsw[DEV_PROC].read  = procread;
+}
 
 // Must be called with interrupts disabled
 int cpuid() { return mycpu() - cpus; }
@@ -557,4 +569,122 @@ void procdump(void)
         }
         cprintf("\n");
     }
+}
+
+
+// device reader function for /proc
+static int procread(struct inode* ip, char* dst, int n)
+{
+    iunlock(ip);
+
+    // utility macros
+#define PUTS(s)                     \
+    do                              \
+    {                               \
+        memmove(ptr, s, strlen(s)); \
+        ptr += strlen(s);           \
+    } while(0)
+#define PUTC(c)                      \
+    do                               \
+    {                                \
+        char b = c;                  \
+        memmove(ptr, &b, sizeof(b)); \
+        ++ptr;                       \
+    } while(0)
+
+    // utility functions
+    char* putuint(char* ptr, uint v)
+    {
+        bool hidden = true;
+        for(int i = 100000000; i != 0; i /= 10)
+        {
+            char c = v / i + '0';
+            if(hidden && i != 1)
+            {
+                if(c == '0')
+                {
+                    c = ' ';
+                }
+                else
+                {
+                    hidden = false;
+                }
+            }
+            PUTC(c);
+            v %= i;
+        }
+        return ptr;
+    }
+    char* putperc(char* ptr, uint numerator, uint denominator)
+    {
+        uint perc   = (uint)((float)numerator / denominator * 10000);
+        bool hidden = true;
+        for(int i = 10000; i != 0; i /= 10)
+        {
+            char c = perc / i + '0';
+            if(hidden && i != 100)
+            {
+                if(c == '0')
+                {
+                    c = ' ';
+                }
+                else
+                {
+                    hidden = false;
+                }
+            }
+            PUTC(c);
+            if(i == 100)
+            {
+                hidden = false;
+                PUTC('.');
+            }
+            perc %= i;
+        }
+        return ptr;
+    }
+
+    switch(ip->minor)
+    {
+    case 1: // tlb
+        // xv6 software-based translation look-aside buffer statistics
+        // hit=000000000 (100.00%)
+        // miss=000000000 ( 00.00%)
+        if(n < 110) // buffer too small
+        {
+            *dst = '\0';
+        }
+        else if(*dst == 'x') // read done
+        {
+            ilock(ip);
+            return 0;
+        }
+        else
+        {
+            char* ptr = dst;
+            uint num_lookups;
+            uint num_hits;
+            tlbstat(&num_lookups, &num_hits);
+            uint num_misses = num_lookups - num_hits;
+            PUTS("xv6 software-based translation look-aside buffer statistics\n");
+            PUTS("hit=");
+            ptr = putuint(ptr, num_hits);
+            PUTS(" (");
+            ptr = putperc(ptr, num_hits, num_lookups);
+            PUTS("%)\n");
+            PUTS("miss=");
+            ptr = putuint(ptr, num_misses);
+            PUTS(" (");
+            ptr = putperc(ptr, num_misses, num_lookups);
+            PUTS("%)\n");
+            *ptr = '\0';
+        }
+        break;
+    }
+
+#undef PUTS
+#undef PUTC
+
+    ilock(ip);
+    return strlen(dst);
 }

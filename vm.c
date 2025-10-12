@@ -135,6 +135,16 @@ void tlbflush(int pid)
     release(&tlb.lock);
 }
 
+void tlbstat(uint* num_lookups, uint* num_hits)
+{
+    acquire(&tlb.lock);
+
+    *num_lookups = tlb.num_lookups;
+    *num_hits    = tlb.num_hits;
+
+    release(&tlb.lock);
+}
+
 // initialize inverted page table
 void iptinit(void)
 {
