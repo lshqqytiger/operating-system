@@ -16,7 +16,7 @@ static void usage(char* filename)
 
 int main(int argc, char* argv[])
 {
-    int option_n      = 64;
+    int option_n      = 10;
     int option_ticks  = 200;
     bool option_write = false;
 
