@@ -22,6 +22,7 @@ OBJS = \
 	syscall.o\
 	sysfile.o\
 	sysproc.o\
+	syspower.o\
 	trapasm.o\
 	trap.o\
 	uart.o\
