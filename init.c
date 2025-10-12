@@ -4,12 +4,16 @@
 #include "stat.h"
 #include "user.h"
 #include "fcntl.h"
+#include "device.h"
 
 char* argv[] = {"sh", 0};
 
 int main(void)
 {
     int pid, wpid;
+
+    mkdir("/proc");
+    mknod("/proc/tlb", DEV_PROC, 1);
 
     if(open("console", O_RDWR) < 0)
     {

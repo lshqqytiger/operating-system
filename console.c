@@ -10,6 +10,7 @@
 #include "sleeplock.h"
 #include "fs.h"
 #include "file.h"
+#include "device.h"
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
@@ -302,9 +303,9 @@ void consoleinit(void)
 {
     initlock(&cons.lock, "console");
 
-    devsw[CONSOLE].write = consolewrite;
-    devsw[CONSOLE].read  = consoleread;
-    cons.locking         = 1;
+    devsw[DEV_CONSOLE].write = consolewrite;
+    devsw[DEV_CONSOLE].read  = consoleread;
+    cons.locking             = 1;
 
     ioapicenable(IRQ_KBD, 0);
 }

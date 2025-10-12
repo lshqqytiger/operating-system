@@ -178,6 +178,7 @@ void uartputc(int);
 void seginit(void);
 void tlbinit(void);
 void tlbflush(int);
+void tlbstat(uint*, uint*);
 void iptinit(void);
 void iptlookup(uint pa, int (*)(struct ipte*, uint, int, void*), void*);
 void hndlpgflt();
