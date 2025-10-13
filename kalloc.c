@@ -58,8 +58,7 @@ void kinit2(void* vstart, void* vend)
 void kinit3()
 {
     acquire(&kmem.lock);
-    struct pfte* p;
-    for(p = pftable.entries; p < pftable.entries + NPFTENTRIES; ++p)
+    for(struct pfte* p = pftable.entries; p < &pftable.entries[NPFTENTRIES]; ++p)
     {
         p->pid        = -1;
         p->start_tick = 0;

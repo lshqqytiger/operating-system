@@ -63,7 +63,7 @@ struct proc
     struct file* ofile[NOFILE];      // Open files
     struct inode* cwd;               // Current directory
     char name[16];                   // Process name (debugging)
-    uint policies;                   // bit flags. PRPO_...
+    uint policies;                   // process' explicit requests to kernel
     uchar signals[NSIG];             // pending set
     void (*signal_handlers[NSIG])(); // signal handlers
     uchar signal_installed;

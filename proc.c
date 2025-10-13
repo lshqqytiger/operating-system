@@ -162,7 +162,8 @@ void userinit(void)
     // because the assignment might not be atomic.
     acquire(&ptable.lock);
 
-    p->state    = RUNNABLE;
+    p->state = RUNNABLE;
+    // init must not use cow to guarantee the correct results of memtest
     p->policies = 0x0;
 
     release(&ptable.lock);
@@ -233,7 +234,8 @@ int fork(void)
     acquire(&ptable.lock);
 
     np->state = RUNNABLE;
-    if((curproc->policies & PRPO_DERIVE) != 0)
+    // inherit policies if parent wants
+    if((curproc->policies & PRPO_INHERIT) != 0)
     {
         np->policies = curproc->policies;
     }
@@ -514,6 +516,7 @@ void sendsig(void* chan, int signo)
     release(&ptable.lock);
 }
 
+// toggle PRPO_COW for processes listening for Ctrl+T
 void togglecow(void* chan)
 {
     acquire(&ptable.lock);
