@@ -16,8 +16,13 @@ void freerange(void* vstart, void* vend);
 extern char end[]; // first address after kernel loaded from ELF file
                    // defined by the kernel linker script in kernel.ld
 
-static bool pftinit = false;
-static struct pfte pftable[NPFTENTRIES];
+static struct
+{
+    bool init;
+    struct pfte entries[NPFTENTRIES];
+} pftable = {
+    false,
+};
 
 struct run
 {
@@ -27,7 +32,7 @@ struct run
 struct
 {
     struct spinlock lock;
-    int use_lock;
+    bool use_lock;
     struct run* freelist;
 } kmem;
 
@@ -40,26 +45,26 @@ struct
 void kinit1(void* vstart, void* vend)
 {
     initlock(&kmem.lock, "kmem");
-    kmem.use_lock = 0;
+    kmem.use_lock = false;
     freerange(vstart, vend);
 }
 
 void kinit2(void* vstart, void* vend)
 {
     freerange(vstart, vend);
-    kmem.use_lock = 1;
+    kmem.use_lock = true;
 }
 
 void kinit3()
 {
     acquire(&kmem.lock);
     struct pfte* p;
-    for(p = pftable; p < pftable + NPFTENTRIES; ++p)
+    for(p = pftable.entries; p < pftable.entries + NPFTENTRIES; ++p)
     {
         p->pid        = -1;
         p->start_tick = 0;
     }
-    pftinit = true;
+    pftable.init = true;
     release(&kmem.lock);
 }
 
@@ -92,10 +97,10 @@ void kfree(char* v)
         acquire(&kmem.lock);
     }
 
-    if(pftinit) // after initialization
+    if(pftable.init) // after initialization
     {
-        struct pfte* pfte = &pftable[V2P(v) / PGSIZE];
-        if(pfte < pftable + NPFTENTRIES)
+        struct pfte* pfte = &pftable.entries[V2P(v) / PGSIZE];
+        if(pfte < pftable.entries + NPFTENTRIES)
         {
             pfte->pid = -1;
         }
@@ -126,11 +131,11 @@ char* kalloc(void)
     r = kmem.freelist;
     if(r)
     {
-        if(pftinit) // IMPORTANT: myproc() should not be called before kinit3()
-                    // otherwise, xv6 will stuck at booting stage.
+        if(pftable.init) // IMPORTANT: myproc() should not be called before kinit3()
+                         // otherwise, xv6 will stuck at booting stage.
         {
-            struct pfte* pfte = &pftable[V2P(r) / PGSIZE];
-            if(pfte < pftable + NPFTENTRIES)
+            struct pfte* pfte = &pftable.entries[V2P(r) / PGSIZE];
+            if(pfte < pftable.entries + NPFTENTRIES)
             {
                 pfte->pid        = myproc()->pid;
                 pfte->start_tick = ticks;
@@ -158,7 +163,7 @@ void kdump(int (*callback)(struct pfte*, int, void*), void* args)
 
     for(int i = 0; i < NPFTENTRIES; ++i)
     {
-        if(callback(&pftable[i], i, args) < 0)
+        if(callback(&pftable.entries[i], i, args) < 0)
         {
             break;
         }
