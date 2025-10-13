@@ -19,7 +19,7 @@ static struct
     struct spinlock lock;
     struct ipte* entries[NPAGEFRAMES];
     struct ipte nodes[NIPTENTRIES];
-    struct ipte* free;
+    struct ipte* free; // pointer to free node
 } iptable;
 
 // software-based translation look-aside buffer
@@ -27,8 +27,8 @@ static struct
 {
     struct spinlock lock;
     struct tlbe entries[NTLB];
-    uint num_lookups;
-    uint num_hits;
+    uint num_lookups; // total # of lookups on TLB
+    uint num_hits;    // total # of TLB hits
 } tlb;
 
 // Set up CPU's kernel segment descriptors.
