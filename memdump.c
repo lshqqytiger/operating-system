@@ -2,12 +2,8 @@
 #include "user.h"
 #include "physmem.h"
 #include "memory.h"
-#include "getopt.h"
 #include "stdbool.h"
 #include "stddef.h"
-
-extern char* optarg;
-extern int optopt;
 
 static void usage(char* filename)
 {
@@ -25,25 +21,29 @@ int main(int argc, char* argv[])
     bool option_all = false;
     int option_pid  = -1;
 
-    char c;
-    while((c = getopt(argc, argv + 1, "ap:")) > 0)
+    for(int i = 1; i < argc; ++i)
     {
-        switch(c)
+        if(argv[i][0] != '-')
         {
-        case 'a': option_all = true; break;
-        case 'p':
-            if(optarg == NULL)
-            {
-                usage(argv[0]);
-            }
-            option_pid = atoi(optarg);
+            usage(argv[0]);
+        }
+
+        if(argv[i][1] == 'a' && argv[i][2] == '\0')
+        {
+            option_all = true;
+        }
+        else if(argv[i][1] == 'p' && argv[i][2] == '\0')
+        {
+            option_pid = atoi(argv[++i]);
             if(option_pid <= 0)
             {
                 printf(STDERR_FILENO, "error: invalid argument for option -p.\n");
                 exit();
             }
-            break;
-        case '?': usage(argv[0]); break;
+        }
+        else
+        {
+            usage(argv[0]);
         }
     }
 
