@@ -59,9 +59,9 @@ void vminit(void)
     acquire(&tlb.lock);
 
     // invalidate all entries
-    for(int i = 0; i < NTLB; ++i)
+    for(struct tlbe* p = tlb.entries; p < &tlb.entries[NTLB]; ++p)
     {
-        tlb.entries[i].pid = -1;
+        p->pid = -1;
     }
 
     tlb.num_lookups = 0;
@@ -77,7 +77,7 @@ void vminit(void)
 
     // build free list
     iptable.free = NULL;
-    for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
+    for(struct ipte* p = iptable.nodes; p < &iptable.nodes[NIPTENTRIES]; ++p)
     {
         p->proc      = NULL;
         p->next      = iptable.free;
@@ -88,6 +88,7 @@ void vminit(void)
 }
 
 // assume that tlb lock is already acquired before calling tlbget()
+// note that tlbget() does not check or validate entry
 static struct tlbe* tlbget(int pid, uint vpn)
 {
     return &tlb.entries[((vpn << 1) ^ pid) & (NTLB - 1)];
@@ -139,22 +140,24 @@ static void tlbinvalidate(int pid, uint vpn)
     release(&tlb.lock);
 }
 
-// invalidate TLB entry (pid, *)
+// invalidate TLB entries (pid, *)
 void tlbflush(int pid)
 {
     acquire(&tlb.lock);
 
-    for(int i = 0; i < NTLB; ++i)
+    for(struct tlbe* p = tlb.entries; p < &tlb.entries[NTLB]; ++p)
     {
-        if(tlb.entries[i].pid == pid)
+        if(p->pid == pid)
         {
-            tlb.entries[i].pid = -1;
+            p->pid = -1;
         }
     }
 
     release(&tlb.lock);
 }
 
+// export TLB statistics
+// see procread() in proc.c
 void tlbstat(uint* num_lookups, uint* num_hits)
 {
     acquire(&tlb.lock);
@@ -295,7 +298,7 @@ void hndlpgflt()
 
     // original page frame address
     uint pa = PTE_ADDR(*pte);
-    // copy
+    // allocate new page and copy contents
     char* mem = kalloc();
     if(mem == NULL)
     {
@@ -304,6 +307,7 @@ void hndlpgflt()
     memmove(mem, P2V(pa), PGSIZE);
 
     // new page table entry
+    // allow writing & disable CoW
     *pte = V2P(mem) | ((PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW);
     // invalidate TLB entry for va
     invlpg(va);
@@ -312,6 +316,7 @@ void hndlpgflt()
 
     acquire(&iptable.lock);
 
+    // remove corresponding entry from iptable
     struct ipte* ipte = iptpop(myproc()->pid, va, pa);
     if(ipte == NULL)
     {
@@ -356,6 +361,7 @@ int sw_vtop(struct proc* proc, uint va, uint* pa_out, uint* pte_flags_out)
         // extract flag bits
         flags = PTE_FLAGS(pte);
 
+        // add new TLB entry (pid, vpn) -> pfn
         tlbadd(proc->pid, VPN(va), pfn, flags);
     }
 
@@ -490,6 +496,7 @@ void switchuvm(struct proc* p)
 
 // Load the initcode into address 0 of pgdir.
 // sz must be less than a page.
+// see userinit() in proc.c
 void inituvm(struct proc* proc, char* init, uint sz)
 {
     char* mem;
@@ -499,10 +506,8 @@ void inituvm(struct proc* proc, char* init, uint sz)
     mem = kalloc();
     memset(mem, 0, PGSIZE);
     mappages(proc->pgdir, 0, PGSIZE, V2P(mem), PTE_W | PTE_U);
-    if(proc->pid != 0)
-    {
-        iptadd(proc, 0, V2P(mem));
-    }
+    // add mapping mem_phys -> (va(=0), pid of init)
+    iptadd(proc, 0, V2P(mem));
     memmove(mem, init, sz);
 }
 
@@ -562,7 +567,9 @@ int allocuvm(pde_t* pgdir, uint oldsz, uint newsz)
         }
         if(myproc() != NULL) // pgdir == myproc()->pgdir
         {
+            // add mapping mem_phys -> (a, myproc()->pid)
             iptadd(myproc(), a, V2P(mem));
+            // invalidate software-based TLB entry (pid, vpn)
             tlbinvalidate(myproc()->pid, VPN(a));
         }
     }
@@ -711,7 +718,7 @@ pde_t* copyuvm(struct proc* parent, struct proc* child, uint sz)
 
         if((*pte & PTE_U) != 0) // add new ipt entry if user page
         {
-            // add pa -> address i mapping to inverted page table
+            // add pa -> (address i, child->pid) mapping to inverted page table
             iptadd(child, i, pa);
         }
     }
