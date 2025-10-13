@@ -125,6 +125,7 @@ int wait(void);
 void wakeup(void*);
 void yield(void);
 void sendsig(void*, int);
+void togglecow(void*);
 
 // swtch.S
 void swtch(struct context**, struct context*);
@@ -177,10 +178,9 @@ void uartputc(int);
 
 // vm.c
 void seginit(void);
-void tlbinit(void);
+void vminit(void);
 void tlbflush(int);
 void tlbstat(uint*, uint*);
-void iptinit(void);
 void iptlookup(uint pa, int (*)(struct ipte*, uint, int, void*), void*);
 void hndlpgflt();
 int sw_vtop(struct proc*, uint, uint*, uint*);

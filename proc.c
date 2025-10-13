@@ -511,6 +511,21 @@ void sendsig(void* chan, int signo)
     release(&ptable.lock);
 }
 
+void togglecow(void* chan)
+{
+    acquire(&ptable.lock);
+
+    for(struct proc* p = ptable.proc; p < &ptable.proc[NPROC]; ++p)
+    {
+        if(p->state == SLEEPING && p->chan == chan)
+        {
+            p->policies ^= PRPO_COW;
+        }
+    }
+
+    release(&ptable.lock);
+}
+
 // Kill the process with the given pid.
 // Process won't exit until it returns
 // to user space (see trap in trap.c).
@@ -570,7 +585,6 @@ void procdump(void)
         cprintf("\n");
     }
 }
-
 
 // device reader function for /proc
 static int procread(struct inode* ip, char* dst, int n)

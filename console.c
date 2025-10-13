@@ -225,6 +225,10 @@ void consoleintr(int (*getc)(void))
             consputc('^');
             consputc('C');
             break;
+        case C('T'):
+            togglecow(&input.r);
+            consputc('^');
+            consputc('T');
             break;
         case C('H'):
         case '\x7f': // Backspace

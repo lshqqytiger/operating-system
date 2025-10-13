@@ -49,10 +49,13 @@ void seginit(void)
     lgdt(c->gdt, sizeof(c->gdt));
 }
 
-void tlbinit(void)
+// initialize software-based TLB and inverted page table
+void vminit(void)
 {
     initlock(&tlb.lock, "tlb");
+    initlock(&iptable.lock, "iptable");
 
+    // software-based TLB init
     acquire(&tlb.lock);
 
     // invalidate all entries
@@ -65,6 +68,23 @@ void tlbinit(void)
     tlb.num_hits    = 0;
 
     release(&tlb.lock);
+
+    // inverted page table init
+    acquire(&iptable.lock);
+
+    // fill entries with NULL
+    memset(iptable.entries, 0, sizeof(struct ipte*) * NPAGEFRAMES);
+
+    // build free list
+    iptable.free = NULL;
+    for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
+    {
+        p->proc      = NULL;
+        p->next      = iptable.free;
+        iptable.free = p;
+    }
+
+    release(&iptable.lock);
 }
 
 // assume that tlb lock is already acquired before calling tlbget()
@@ -143,28 +163,6 @@ void tlbstat(uint* num_lookups, uint* num_hits)
     *num_hits    = tlb.num_hits;
 
     release(&tlb.lock);
-}
-
-// initialize inverted page table
-void iptinit(void)
-{
-    initlock(&iptable.lock, "iptable");
-
-    acquire(&iptable.lock);
-
-    // fill entries with NULL
-    memset(iptable.entries, 0, sizeof(struct ipte*) * NPAGEFRAMES);
-
-    // build free list
-    iptable.free = NULL;
-    for(struct ipte* p = iptable.nodes; p < iptable.nodes + NIPTENTRIES; ++p)
-    {
-        p->proc      = NULL;
-        p->next      = iptable.free;
-        iptable.free = p;
-    }
-
-    release(&iptable.lock);
 }
 
 // add new entry at inverted page table
@@ -676,8 +674,10 @@ pde_t* copyuvm(struct proc* parent, struct proc* child, uint sz)
         }
 
         pa = PTE_ADDR(*pte);
-        if((*pte & PTE_U) == 0) // provide full copy for supervisor mode pages
+        if((*pte & PTE_U) == 0 ||          // supervisor mode pages
+           !(parent->policies & PRPO_COW)) // parent disabled CoW
         {
+            // Full Copy
             char* mem = kalloc();
             if(mem == NULL)
             {
@@ -685,29 +685,35 @@ pde_t* copyuvm(struct proc* parent, struct proc* child, uint sz)
             }
             memmove(mem, (char*)P2V(pa), PGSIZE);
 
-            if(mappages(d, (void*)i, PGSIZE, V2P(mem), PTE_FLAGS(*pte)) < 0)
+            pa = V2P(mem);
+            if(mappages(d, (void*)i, PGSIZE, pa, PTE_FLAGS(*pte)) < 0)
             {
                 kfree(mem);
                 goto bad;
             }
-            continue;
+        }
+        else
+        {
+            // Copy-on-Write
+            // parent pte
+            *pte       = (*pte & ~PTE_W) | PTE_COW;
+            uint flags = PTE_FLAGS(*pte);
+            // create child pte
+            if(mappages(d, (void*)i, PGSIZE, pa, flags) < 0)
+            {
+                goto bad;
+            }
+            // invalidate TLB entry for address i to ensure that the permission change is applied
+            invlpg(i);
+            // invalidate software-based TLB entry
+            tlbinvalidate(parent->pid, VPN(i));
         }
 
-        // Copy-on-Write
-        // parent pte
-        *pte       = (*pte & ~PTE_W) | PTE_COW;
-        uint flags = PTE_FLAGS(*pte);
-        // create child pte
-        if(mappages(d, (void*)i, PGSIZE, pa, flags) < 0)
+        if((*pte & PTE_U) != 0) // add new ipt entry if user page
         {
-            goto bad;
+            // add pa -> address i mapping to inverted page table
+            iptadd(child, i, pa);
         }
-        // invalidate TLB entry for address i to ensure that the permission change is applied
-        invlpg(i);
-        // add pa -> address i mapping to inverted page table
-        iptadd(child, i, pa);
-        // invalidate software-based TLB entry
-        tlbinvalidate(parent->pid, VPN(i));
     }
     return d;
 

@@ -32,11 +32,10 @@ int main(void)
     ideinit();                                  // disk
     startothers();                              // start other processors
     kinit2(P2V(4 * 1024 * 1024), P2V(PHYSTOP)); // must come after startothers()
-    iptinit();                                  // initialize inverted page table
-    tlbinit();                                  // initialize software-based TLB
-    userinit();                                 // first user process
-    kinit3();                                   // initialize page frame table
-    mpmain();                                   // finish this processor's setup
+    vminit();   // initialize software-based TLB and inverted page table
+    userinit(); // first user process
+    kinit3();   // initialize page frame table
+    mpmain();   // finish this processor's setup
 }
 
 // Other CPUs jump here from entryother.S.
