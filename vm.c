@@ -284,7 +284,7 @@ void iptlookup(uint pa, int (*callback)(struct ipte*, uint, int, void*), void* a
 void hndlpgflt()
 {
     // read virtual address from CR2 register
-    uint va = rcr2();
+    uint va = PGROUNDDOWN(rcr2());
     // find page table entry
     pte_t* pte = walkpgdir(myproc()->pgdir, (void*)va, false);
     if(pte == NULL ||         // no corresponding page table entry
@@ -306,7 +306,7 @@ void hndlpgflt()
     // new page table entry
     *pte = V2P(mem) | ((PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW);
     // invalidate TLB entry for va
-    invlpg(PGROUNDDOWN(va));
+    invlpg(va);
     // invalidate software-based TLB entry (pid, VPN(va))
     tlbinvalidate(myproc()->pid, VPN(va));
 
@@ -318,8 +318,8 @@ void hndlpgflt()
         panic("invalid iptable entry");
     }
     // move inverted page table entry
-    ipte->next                 = iptable.entries[PFN(*pte)];
-    iptable.entries[PFN(*pte)] = ipte;
+    ipte->next                           = iptable.entries[PFN(PTE_ADDR(*pte))];
+    iptable.entries[PFN(PTE_ADDR(*pte))] = ipte;
 
     if(iptable.entries[PFN(pa)] == NULL) // refcnt == 0
     {
@@ -352,7 +352,7 @@ int sw_vtop(struct proc* proc, uint va, uint* pa_out, uint* pte_flags_out)
             return -1;
         }
 
-        pfn = PFN(pte);
+        pfn = PFN(PTE_ADDR(pte));
         // extract flag bits
         flags = PTE_FLAGS(pte);
 
@@ -674,8 +674,8 @@ pde_t* copyuvm(struct proc* parent, struct proc* child, uint sz)
         }
 
         pa = PTE_ADDR(*pte);
-        if((*pte & PTE_U) == 0 ||          // supervisor mode pages
-           !(parent->policies & PRPO_COW)) // parent disabled CoW
+        if((*pte & PTE_U) == 0 ||              // supervisor mode pages
+           (parent->policies & PRPO_COW) == 0) // parent disabled CoW
         {
             // Full Copy
             char* mem = kalloc();

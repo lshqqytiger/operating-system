@@ -162,7 +162,8 @@ void userinit(void)
     // because the assignment might not be atomic.
     acquire(&ptable.lock);
 
-    p->state = RUNNABLE;
+    p->state    = RUNNABLE;
+    p->policies = 0x0;
 
     release(&ptable.lock);
 }
@@ -227,13 +228,15 @@ int fork(void)
 
     safestrcpy(np->name, curproc->name, sizeof(curproc->name));
 
-    np->policies = curproc->policies;
-
     pid = np->pid;
 
     acquire(&ptable.lock);
 
     np->state = RUNNABLE;
+    if((curproc->policies & PRPO_DERIVE) != 0)
+    {
+        np->policies = curproc->policies;
+    }
 
     release(&ptable.lock);
 
