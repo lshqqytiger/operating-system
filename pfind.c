@@ -3,6 +3,8 @@
 #include "stddef.h"
 #include "physmem.h"
 
+#define LEN 64
+
 int main(int argc, char* argv[])
 {
     if(argc != 2)
@@ -19,16 +21,23 @@ int main(int argc, char* argv[])
     }
 
     uint pa = strtoi(argv[1], NULL, radix);
-    struct vlist list[8];
-    int len = phys2virt(pa, list, 8);
+    struct vlist list[LEN];
+    int len = phys2virt(pa, list, LEN);
     printf(STDOUT_FILENO, "[pfind] pa=%p\n", pa);
-    for(int i = 0; i < len; ++i)
+    if(len == 0)
     {
-        printf(STDOUT_FILENO,
-               "pid=%d, vpn=%#5x, flags=%3x\n",
-               list[i].pid,
-               list[i].vpn,
-               list[i].flags);
+        printf(STDOUT_FILENO, "not found.\n");
+    }
+    else
+    {
+        for(int i = 0; i < len; ++i)
+        {
+            printf(STDOUT_FILENO,
+                   "pid=%d, vpn=%#5x, flags=%#3x\n",
+                   list[i].pid,
+                   list[i].vpn,
+                   list[i].flags);
+        }
     }
 
     exit();
