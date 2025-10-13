@@ -1,3 +1,5 @@
+#include "process.h"
+
 // Per-CPU state
 struct cpu
 {
@@ -61,6 +63,7 @@ struct proc
     struct file* ofile[NOFILE];      // Open files
     struct inode* cwd;               // Current directory
     char name[16];                   // Process name (debugging)
+    uint policies;                   // bit flags. PRPO_...
     uchar signals[NSIG];             // pending set
     void (*signal_handlers[NSIG])(); // signal handlers
     uchar signal_installed;

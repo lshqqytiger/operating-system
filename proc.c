@@ -107,6 +107,8 @@ found:
     memset(p->context, 0, sizeof *p->context);
     p->context->eip = (uint)forkret;
 
+    p->policies = PRPO_DFL;
+
     for(int i = 0; i < NSIG; ++i)
     {
         p->signals[i]         = 0;
@@ -212,6 +214,8 @@ int fork(void)
     np->cwd = idup(curproc->cwd);
 
     safestrcpy(np->name, curproc->name, sizeof(curproc->name));
+
+    np->policies = curproc->policies;
 
     pid = np->pid;
 
