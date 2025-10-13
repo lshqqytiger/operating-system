@@ -1,6 +1,8 @@
 // This file contains definitions for the
 // x86 memory management unit (MMU).
 
+#include "memory.h"
+
 // Eflags register
 #define FL_IF 0x00000200 // Interrupt Enable
 
@@ -98,7 +100,6 @@ struct segdesc
 #define NPTENTRIES 1024               // # PTEs per page table
 #define NPAGEFRAMES PFN(PHYSTOP)      // 0xEFFFF000
 #define NIPTENTRIES (NPAGEFRAMES * 1) // # inverted page table entries
-#include "memory.h"
 
 #define PTXSHIFT 12 // offset of PTX in a linear address
 #define PDXSHIFT 22 // offset of PDX in a linear address

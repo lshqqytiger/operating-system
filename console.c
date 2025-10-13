@@ -213,6 +213,11 @@ void consoleintr(int (*getc)(void))
                 consputc(BACKSPACE);
             }
             break;
+        case C('T'):
+            togglecow(&input.r);
+            consputc('^');
+            consputc('T');
+            break;
         case C('H'):
         case '\x7f': // Backspace
             if(input.e != input.w)
