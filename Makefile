@@ -189,6 +189,8 @@ UPROGS=\
 	_memtest\
 	_vtop\
 	_pfind\
+	_ctest\
+	_pfindhelper\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
