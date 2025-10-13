@@ -25,7 +25,7 @@ int main(int argc, char* argv[])
         printf(STDERR_FILENO, "[vtop] vtop failed.\n");
         exit();
     }
-    printf(STDOUT_FILENO, "[vtop] PA=%p, flags=%x\n", pa, flags);
+    printf(STDOUT_FILENO, "[vtop] PA=%p, flags=%#3x\n", pa, flags);
 
     exit();
 }
