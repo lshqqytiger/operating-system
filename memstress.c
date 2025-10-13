@@ -1,12 +1,8 @@
 #include "types.h"
 #include "user.h"
-#include "getopt.h"
 #include "stdbool.h"
 #include "stddef.h"
 #include "memory.h"
-
-extern char* optarg;
-extern int optopt;
 
 static void usage(char* filename)
 {
@@ -20,37 +16,38 @@ int main(int argc, char* argv[])
     int option_ticks  = 200;
     bool option_write = false;
 
-    char c;
-    while((c = getopt(argc, argv + 1, "n:t:w")) > 0)
+    for(int i = 1; i < argc; ++i)
     {
-        switch(c)
+        if(argv[i][0] != '-')
         {
-        case 'n':
-            if(optarg == NULL)
-            {
-                usage(argv[0]);
-            }
-            option_n = atoi(optarg);
+            usage(argv[0]);
+        }
+
+        if(argv[i][1] == 'n' && argv[i][2] == '\0')
+        {
+            option_n = atoi(argv[++i]);
             if(option_n <= 0)
             {
                 printf(STDERR_FILENO, "error: invalid argument for option -n.\n");
                 exit();
             }
-            break;
-        case 't':
-            if(optarg == NULL)
-            {
-                usage(argv[0]);
-            }
-            option_ticks = atoi(optarg);
+        }
+        else if(argv[i][1] == 't' && argv[i][2] == '\0')
+        {
+            option_ticks = atoi(argv[++i]);
             if(option_ticks < 0)
             {
                 printf(STDERR_FILENO, "error: invalid argument for option -t.\n");
                 exit();
             }
-            break;
-        case 'w': option_write = true; break;
-        case '?': usage(argv[0]); break;
+        }
+        else if(argv[i][1] == 'w' && argv[i][2] == '\0')
+        {
+            option_write = true;
+        }
+        else
+        {
+            usage(argv[0]);
         }
     }
 
