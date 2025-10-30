@@ -25,6 +25,7 @@ static struct
 {
     struct spinlock lock;
     int locking;
+    int pgid; // ID of foreground process group for console device
 } cons;
 
 static void printint(int xx, int base, int sign)
@@ -216,7 +217,7 @@ void consoleintr(int (*getc)(void))
             }
             break;
         case C('C'):
-            sendsig(&input.r, SIGINT);
+            sendsig(cons.pgid, SIGINT);
             // force flush
             input.r = 0;
             input.w = 0;
@@ -327,6 +328,16 @@ void consoleinit(void)
     devsw[CONSOLE].write = consolewrite;
     devsw[CONSOLE].read  = consoleread;
     cons.locking         = 1;
+    cons.pgid            = -1;
 
     ioapicenable(IRQ_KBD, 0);
+}
+
+void consolebind(int pgid)
+{
+    acquire(&cons.lock);
+
+    cons.pgid = pgid;
+
+    release(&cons.lock);
 }

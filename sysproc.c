@@ -108,6 +108,26 @@ int sys_setpgid(void)
     return setpgid(pid, pgid);
 }
 
+// tcsetpgrp is not a syscall in real Linux.
+int sys_tcsetpgrp(void)
+{
+    int pgid;
+
+    if(argint(0, &pgid) < 0)
+    {
+        return -1;
+    }
+
+    if(pgid == 0)
+    {
+        pgid = myproc()->pgid;
+    }
+
+    consolebind(pgid);
+
+    return 0;
+}
+
 int sys_signal(void)
 {
     int signo;

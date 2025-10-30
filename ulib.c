@@ -88,8 +88,13 @@ char* gets(char* buf, int max)
     for(i = 0; i + 1 < max;)
     {
         cc = read(0, &c, 1);
-        if(cc < 1)
+        if(cc == 0)
             break;
+        if(cc < 0)
+        {
+            i = 0;
+            continue;
+        }
         buf[i++] = c;
         if(c == '\n' || c == '\r')
             break;

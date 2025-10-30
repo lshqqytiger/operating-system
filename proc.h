@@ -11,7 +11,6 @@ struct cpu
     int ncli;                  // Depth of pushcli nesting.
     int intena;                // Were interrupts enabled before pushcli?
     struct proc* proc;         // The process running on this cpu or null
-    struct proc* lp;           // The process that was running on this cpu just before trap
 };
 
 extern struct cpu cpus[NCPU];

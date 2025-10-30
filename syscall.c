@@ -97,6 +97,7 @@ extern int sys_wait(void);
 extern int sys_write(void);
 extern int sys_uptime(void);
 extern int sys_setpgid(void);
+extern int sys_tcsetpgrp(void);
 extern int sys_signal(void);
 extern int sys_sigreturn(void);
 extern int sys_shutdown(void);
@@ -145,6 +146,7 @@ static int (*syscalls[])(void) = {
     [SYS_mkdir] sys_mkdir,
     [SYS_close] sys_close,
     [SYS_setpgid] sys_setpgid,
+    [SYS_tcsetpgrp] sys_tcsetpgrp,
     [SYS_signal] sys_signal,
     [SYS_sigreturn] sys_sigreturn,
     [SYS__shutdown] sys_shutdown,

@@ -81,6 +81,7 @@ void runcmd(struct cmd* cmd)
         ecmd = (struct execcmd*)cmd;
         if(ecmd->argv[0] == 0)
             exit();
+        signal(SIGINT, SIG_DFL);
         exec(ecmd->argv[0], ecmd->argv);
         printf(2, "exec %s failed\n", ecmd->argv[0]);
         break;
@@ -141,39 +142,17 @@ void runcmd(struct cmd* cmd)
 
 static char buf[100];
 
+void sigint_handler() { printf(2, "\n$ "); }
+
 int getcmd()
 {
+    signal(SIGINT, sigint_handler);
     printf(2, "$ ");
     memset(buf, 0, sizeof(buf));
     gets(buf, sizeof(buf));
     if(buf[0] == 0) // EOF
         return -1;
     return 0;
-}
-
-void loop(void)
-{
-    // Read and run input commands.
-    while(getcmd(buf, sizeof(buf)) >= 0)
-    {
-        if(buf[0] == 'c' && buf[1] == 'd' && buf[2] == ' ')
-        {
-            // Chdir must be called by the parent, not the child.
-            buf[strlen(buf) - 1] = 0; // chop \n
-            if(chdir(buf + 3) < 0)
-                printf(2, "cannot cd %s\n", buf + 3);
-            continue;
-        }
-        if(fork1() == 0)
-            runcmd(parsecmd(buf));
-        wait();
-    }
-}
-
-void sigint_handler(void)
-{
-    printf(2, "\n");
-    loop();
 }
 
 int main(void)
@@ -190,12 +169,27 @@ int main(void)
         }
     }
 
-    if(signal(SIGINT, sigint_handler) < 0)
+    // set up console group
+    setpgid(0, 0);
+    tcsetpgrp(0);
+
+    // Read and run input commands.
+    while(getcmd(buf, sizeof(buf)) >= 0)
     {
-        exit();
+        if(buf[0] == 'c' && buf[1] == 'd' && buf[2] == ' ')
+        {
+            // Chdir must be called by the parent, not the child.
+            buf[strlen(buf) - 1] = 0; // chop \n
+            if(chdir(buf + 3) < 0)
+                printf(2, "cannot cd %s\n", buf + 3);
+            continue;
+        }
+        signal(SIGINT, SIG_IGN);
+        if(fork1() == 0)
+            runcmd(parsecmd(buf));
+        wait();
     }
 
-    loop();
     exit();
 }
 
