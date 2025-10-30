@@ -224,7 +224,6 @@ void consoleintr(int (*getc)(void))
             consputc('^');
             consputc('C');
             break;
-            break;
         case C('H'):
         case '\x7f': // Backspace
             if(input.e != input.w)
