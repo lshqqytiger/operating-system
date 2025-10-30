@@ -6,6 +6,7 @@
 #include "proc.h"
 #include "defs.h"
 #include "elf.h"
+#include "signal.h"
 
 int exec(char* path, char** argv)
 {
@@ -94,6 +95,14 @@ int exec(char* path, char** argv)
         if(*s == '/')
             last = s + 1;
     safestrcpy(curproc->name, last, sizeof(curproc->name));
+
+    for(int i = 0; i < NSIG; ++i)
+    {
+        if(curproc->signal_handlers[i] != SIG_IGN)
+        {
+            curproc->signal_handlers[i] = SIG_DFL;
+        }
+    }
 
     // Commit to the user image.
     oldpgdir         = curproc->pgdir;

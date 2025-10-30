@@ -6,6 +6,8 @@
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
+#include "stddef.h"
+#include "signal.h"
 
 int sys_fork(void) { return fork(); }
 
@@ -109,15 +111,23 @@ int sys_setpgid(void)
 int sys_signal(void)
 {
     int signo;
-    char* addr;
+    char* addr = NULL;
 
     if(argint(0, &signo) < 0)
     {
         return -1;
     }
-    if(argptr(1, &addr, sizeof(void(void))))
+    if(argptr(1, &addr, sizeof(void(void))) < 0)
     {
-        return -1;
+        if(argint(1, (int*)&addr) < 0)
+        {
+            return -1;
+        }
+        void (*ptr)(void) = (void (*)(void))addr;
+        if(ptr != SIG_DFL && ptr != SIG_IGN)
+        {
+            return -1;
+        }
     }
 
     if(signo >= NSIG)

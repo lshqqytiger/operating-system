@@ -116,6 +116,7 @@ found:
         p->signals[i]         = 0;
         p->signal_handlers[i] = SIG_DFL;
     }
+    p->signal_installed = 0;
 
     return p;
 }
@@ -219,6 +220,11 @@ int fork(void)
     safestrcpy(np->name, curproc->name, sizeof(curproc->name));
 
     np->policies = curproc->policies;
+
+    for(int i = 0; i < NSIG; ++i)
+    {
+        np->signal_handlers[i] = curproc->signal_handlers[i];
+    }
 
     pid = np->pid;
 
