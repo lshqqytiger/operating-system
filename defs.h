@@ -121,6 +121,7 @@ int wait(void);
 void wakeup(void*);
 void yield(void);
 void sendsig(void*, int);
+int setpgid(int, int);
 
 // swtch.S
 void swtch(struct context**, struct context*);

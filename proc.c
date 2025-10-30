@@ -7,6 +7,7 @@
 #include "proc.h"
 #include "spinlock.h"
 #include "signal.h"
+#include "stddef.h"
 
 struct
 {
@@ -82,6 +83,7 @@ static struct proc* allocproc(void)
 found:
     p->state = EMBRYO;
     p->pid   = nextpid++;
+    p->pgid  = 1; // init group
 
     release(&ptable.lock);
 
@@ -201,6 +203,7 @@ int fork(void)
         np->state  = UNUSED;
         return -1;
     }
+    np->pgid   = curproc->pgid; // move process to parent group (default group)
     np->sz     = curproc->sz;
     np->parent = curproc;
     *np->tf    = *curproc->tf;
@@ -485,6 +488,46 @@ void wakeup(void* chan)
 }
 
 void sendsig(void* chan, int signo)
+int setpgid(int pid, int pgid)
+{
+    acquire(&ptable.lock);
+
+    struct proc* p = NULL;
+    if(pid == 0)
+    {
+        p = myproc();
+    }
+    else
+    {
+        for(struct proc* v = ptable.proc; v < &ptable.proc[NPROC]; ++v)
+        {
+            if(v->pid == pid)
+            {
+                p = v;
+                break;
+            }
+        }
+    }
+
+    if(p != NULL)
+    {
+        if(pgid == 0)
+        {
+            pgid = p->pid;
+        }
+        p->pgid = pgid;
+    }
+
+    release(&ptable.lock);
+
+    if(p == NULL)
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
 {
     acquire(&ptable.lock);
 
