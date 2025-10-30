@@ -110,7 +110,8 @@ int sys_signal(void)
 
 int sys_sigreturn(void)
 {
+    int eax                    = myproc()->signal_tf.eax;
     *myproc()->tf              = myproc()->signal_tf;
     myproc()->signal_installed = 0;
-    return 0;
+    return eax;
 }
