@@ -186,6 +186,12 @@ UPROGS=\
 	_zombie\
 	_clear\
 	_shutdown\
+	_mk_test_file\
+	_append\
+	_print_addr\
+	_snap_create\
+	_snap_rollback\
+	_snap_delete\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)
