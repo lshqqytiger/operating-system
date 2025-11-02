@@ -123,6 +123,7 @@ void wakeup(void*);
 void yield(void);
 int setpgid(int, int);
 void sendsig(int, int);
+struct proc* kproccreate(void (*kmain)(void));
 
 // swtch.S
 void swtch(struct context**, struct context*);

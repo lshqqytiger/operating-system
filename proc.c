@@ -610,3 +610,48 @@ void procdump(void)
         cprintf("\n");
     }
 }
+
+static void kprocinit(void)
+{
+    release(&ptable.lock);
+
+    sti();
+
+    struct proc* p = myproc();
+    p->kmain();
+
+    exit();
+}
+
+struct proc* kproccreate(void (*kmain)())
+{
+    struct proc* p = allocproc();
+    if(p == NULL)
+    {
+        return NULL;
+    }
+
+    if((p->pgdir = setupkvm()) == NULL)
+    {
+        kfree(p->kstack);
+        p->kstack = NULL;
+        p->state  = UNUSED;
+        return NULL;
+    }
+
+    p->sz = 0;
+    memset(p->tf, 0, sizeof(*p->tf));
+
+    p->parent = NULL;
+    safestrcpy(p->name, "xv6krnl", sizeof(p->name));
+
+    p->cwd          = namei("/");
+    p->context->eip = (uint)kprocinit;
+    p->kmain        = kmain;
+
+    acquire(&ptable.lock);
+    p->state = RUNNABLE;
+    release(&ptable.lock);
+
+    return p;
+}

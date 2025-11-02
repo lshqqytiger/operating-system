@@ -64,6 +64,7 @@ struct proc
     struct inode* cwd;               // Current directory
     char name[16];                   // Process name (debugging)
     uint policies;                   // bit flags. PRPO_...
+    void (*kmain)(void);             // main() function for kernel process
     uchar signals[NSIG];             // pending set
     void (*signal_handlers[NSIG])(); // signal handlers
     uchar signal_installed;
