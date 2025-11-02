@@ -64,8 +64,8 @@ static uint balloc(uint dev)
         for(bi = 0; bi < BPB && b + bi < sb.size; bi++)
         {
             m = 1 << (bi % 8);
-            if((bp->data[bi / 8] & m) == 0)
-            {                          // Is block free?
+            if((bp->data[bi / 8] & m) == 0) // Is block free?
+            {
                 bp->data[bi / 8] |= m; // Mark block in use.
                 log_write(bp);
                 brelse(bp);
