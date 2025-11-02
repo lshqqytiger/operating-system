@@ -113,11 +113,11 @@ struct cpu* mycpu(void);
 struct proc* myproc();
 void pinit(void);
 void procdump(void);
+void procinit(void);
 void scheduler(void) __attribute__((noreturn));
 void sched(void);
 void setproc(struct proc*);
 void sleep(void*, struct spinlock*);
-void userinit(void);
 int wait(void);
 void wakeup(void*);
 void yield(void);
@@ -161,6 +161,12 @@ int argstr(int, char**);
 int fetchint(uint, int*);
 int fetchstr(uint, char**);
 void syscall(void);
+
+// snapshot.c
+void snapshotinit(void);
+int snapshotcreate(void);
+int snapshotrollback(int);
+int snapshotdelete(int);
 
 // timer.c
 void timerinit(void);

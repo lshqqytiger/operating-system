@@ -123,7 +123,7 @@ found:
 
 // PAGEBREAK: 32
 //  Set up first user process.
-void userinit(void)
+static void userinit(void)
 {
     struct proc* p;
     extern char _binary_initcode_start[], _binary_initcode_size[];
@@ -156,6 +156,27 @@ void userinit(void)
     p->state = RUNNABLE;
 
     release(&ptable.lock);
+}
+
+void procinit(void)
+{
+    void kmain(void)
+    {
+        // Some initialization functions must be run in the context
+        // of a regular process (e.g., they call sleep), and thus cannot
+        // be run from main().
+        iinit(ROOTDEV);
+        initlog(ROOTDEV);
+
+        snapshotinit();
+        userinit(); // first user process
+    }
+
+    struct proc* p = kproccreate(kmain);
+    if(p == NULL)
+    {
+        panic("procinit: kproccreate");
+    }
 }
 
 // Grow current process's memory by n bytes.
@@ -415,20 +436,8 @@ void yield(void)
 // will swtch here.  "Return" to user space.
 void forkret(void)
 {
-    static int first = 1;
     // Still holding ptable.lock from scheduler.
     release(&ptable.lock);
-
-    if(first)
-    {
-        // Some initialization functions must be run in the context
-        // of a regular process (e.g., they call sleep), and thus cannot
-        // be run from main().
-        first = 0;
-        iinit(ROOTDEV);
-        initlog(ROOTDEV);
-    }
-
     // Return to "caller", actually trapret (see allocproc).
 }
 
