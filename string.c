@@ -29,6 +29,16 @@ int memcmp(const void* v1, const void* v2, uint n)
     return 0;
 }
 
+int atoi(const char* s)
+{
+    int n;
+
+    n = 0;
+    while('0' <= *s && *s <= '9')
+        n = n * 10 + *s++ - '0';
+    return n;
+}
+
 void* memmove(void* dst, const void* src, uint n)
 {
     const char* s;

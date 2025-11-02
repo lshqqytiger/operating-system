@@ -143,6 +143,7 @@ int holdingsleep(struct sleeplock*);
 void initsleeplock(struct sleeplock*, char*);
 
 // string.c
+int atoi(const char*);
 int memcmp(const void*, const void*, uint);
 void* memmove(void*, const void*, uint);
 void* memset(void*, int, uint);
