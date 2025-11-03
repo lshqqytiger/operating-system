@@ -41,6 +41,7 @@ int dirlink(struct inode*, char*, uint);
 struct inode* dirlookup(struct inode*, char*, uint*);
 struct inode* ialloc(uint, uchar);
 struct inode* idup(struct inode*);
+struct inode* iget(uint dev, uint inum);
 void iinit(int dev);
 void ilock(struct inode*);
 void iput(struct inode*);

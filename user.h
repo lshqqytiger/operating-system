@@ -26,6 +26,9 @@ int uptime(void);
 int setpgid(int, int);
 int tcsetpgrp(int);
 int signal(int, void (*)(void));
+int snapshot_create(void);
+int snapshot_rollback(int);
+int snapshot_delete(int);
 int _shutdown(void);
 
 // ulib.c
@@ -44,8 +47,3 @@ void free(void*);
 int atoi(const char*);
 int isdigit(int);
 int isalpha(int);
-
-// usnapshot.c
-int snapshot_create(void);
-int snapshot_rollback(int);
-int snapshot_delete(int);

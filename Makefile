@@ -24,6 +24,7 @@ OBJS = \
 	sysfile.o\
 	sysproc.o\
 	syspower.o\
+	syssnapshot.o\
 	trapasm.o\
 	trap.o\
 	uart.o\
@@ -145,7 +146,7 @@ tags: $(OBJS) entryother.S _init
 vectors.S: vectors.pl
 	./vectors.pl > vectors.S
 
-ULIB = ulib.o usnapshot.o usys.o printf.o umalloc.o getopt.o
+ULIB = ulib.o usys.o printf.o umalloc.o getopt.o
 
 _%: %.o $(ULIB)
 	$(LD) $(LDFLAGS) -N -e main -Ttext 0 -o $@ $^

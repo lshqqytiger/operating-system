@@ -101,10 +101,8 @@ void snapshotinit(void)
             {
                 continue;
             }
-            if((de.name[0] == '.' &&
-                (de.name[1] == '\0'                             // link to the directory itself
-                 || (de.name[1] == '.' && de.name[2] == '\0'))) // link to parent
-            )
+            if(namecmp(de.name, ".") == 0      // link to the directory itself
+               || namecmp(de.name, "..") == 0) // link to parent
             {
                 continue;
             }
@@ -157,8 +155,129 @@ int snapshotcreate(void)
 
     release(&allocator.lock);
 
-    // TODO: change inode to read-only, create new file pointing to the inode
-    // and allocate new inode for the existing file
+    // inode of directory "/snapshot"
+    struct inode* ssroot = namei("/snapshot");
+    if(ssroot == NULL) // not initialized?
+    {
+        panic("snapshotcreate: namei");
+    }
+    ilock(ssroot);
+
+    // begin write operations on disks
+    begin_op();
+
+    // inode of directory "/snapshot/[ID]"
+    struct inode* ssdir = ialloc(ssroot->dev, T_DIR);
+    if(ssdir == NULL) // no more inode available
+    {
+        panic("snapshotcreate: ialloc");
+    }
+    ilock(ssdir);
+
+    // directories are writable
+    //ssdir->flags = DI_WRITABLE;
+    ssdir->major = ssdir->minor = 0;
+    ssdir->nlink                = 2;
+    iupdate(ssdir);
+
+    // stringify snapshot ID
+    char buf[DIRSIZ];
+    itoa(id, buf, 10);
+    // link directories
+    if(dirlink(ssdir, ".", ssdir->inum) < 0 || dirlink(ssdir, "..", ssroot->inum) < 0 ||
+       dirlink(ssroot, buf, ssdir->inum) < 0)
+    {
+        panic("snapshotcreate: dirlink");
+    }
+
+    // iterate over directories/files
+    // ip: pointer to inode in disk
+    // pp: pointer to parent inode in snapshot directory
+    // ssroot: inode number of directory "/snapshot"
+    void iterate(struct inode * ip, struct inode * pp, int ssroot)
+    {
+        struct dirent de;
+        int offset = 0;
+        // read dirent
+        while(readi(ip, (char*)&de, offset, sizeof(de)) == sizeof(de))
+        {
+            offset += sizeof(de);
+
+            if(de.inum == 0)
+            {
+                continue;
+            }
+            if(namecmp(de.name, ".") == 0     // link to the directory itself
+               || namecmp(de.name, "..") == 0 // link to parent
+               || de.inum == ssroot)          // skip directory "/snapshot"
+            {
+                continue;
+            }
+
+            // get inode
+            struct inode* cp = iget(ip->dev, de.inum);
+            if(cp == NULL) // ??
+            {
+                panic("snapshotcreate: iget");
+            }
+            ilock(cp);
+
+            if(cp->type == T_DEV) // skip T_DEV
+            {
+                iunlock(cp);
+                continue;
+            }
+
+            struct inode* np = ialloc(ip->dev, cp->type);
+            if(np == NULL) // no more inode available
+            {
+                panic("snapshotcreate: ialloc");
+            }
+            ilock(np);
+
+            // copy metadata
+            np->major = cp->major;
+            np->minor = cp->minor;
+            np->nlink = cp->nlink;
+            np->size  = cp->size;
+            // link with parent
+            if(dirlink(pp, de.name, np->inum) < 0)
+            {
+                panic("snapshotcreate: dirlink");
+            }
+            if(cp->type == T_FILE)
+            {
+                // set CoW flag
+                //np->flags = DI_COW;
+                // copy file content
+                memmove(np->addrs, cp->addrs, sizeof(cp->addrs));
+            }
+            iupdate(np);
+            if(cp->type == T_DIR)
+            {
+                // make links
+                if(dirlink(np, ".", np->inum) < 0 || dirlink(np, "..", pp->inum) < 0)
+                {
+                    panic("snapshotcreate: dirlink");
+                }
+                // recurse
+                iterate(cp, np, ssroot);
+            }
+
+            iunlock(cp);
+            iunlockput(np);
+        }
+    }
+
+    struct inode* root = namei("/");
+    ilock(root);
+    iterate(root, ssdir, ssroot->inum);
+    iunlock(root);
+
+    iunlockput(ssdir);
+    iunlock(ssroot);
+
+    end_op();
 
     return id;
 }
@@ -171,6 +290,34 @@ int snapshotrollback(int id)
 
 int snapshotdelete(int id)
 {
+    acquire(&allocator.lock);
+
+    if((allocator.ids[INDEX(id)] & (1 << OFFSET(id))) == 0)
+    {
+        release(&allocator.lock);
+        return -1;
+    }
+
+    release(&allocator.lock);
+
+    struct inode* ssroot = namei("/snapshot");
+    if(ssroot == NULL)
+    {
+        panic("snapshotdelete: namei");
+    }
+    ilock(ssroot);
+
+    char name[DIRSIZ];
+    itoa(id, name, 10);
+    struct inode* ssdir = dirlookup(ssroot, name, NULL);
+    if(ssdir == NULL)
+    {
+        panic("snapshotdelete: dirlookup");
+    }
+
     // TODO: delete snapshot
+
+    iunlock(ssroot);
+
     return 0;
 }

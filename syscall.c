@@ -100,6 +100,9 @@ extern int sys_setpgid(void);
 extern int sys_tcsetpgrp(void);
 extern int sys_signal(void);
 extern int sys_sigreturn(void);
+extern int sys_snapshotcreate(void);
+extern int sys_snapshotrollback(void);
+extern int sys_snapshotdelete(void);
 extern int sys_shutdown(void);
 
 static int (*syscalls[])(void) = {
@@ -149,6 +152,9 @@ static int (*syscalls[])(void) = {
     [SYS_tcsetpgrp] sys_tcsetpgrp,
     [SYS_signal] sys_signal,
     [SYS_sigreturn] sys_sigreturn,
+    [SYS_snapshot_create] sys_snapshotcreate,
+    [SYS_snapshot_rollback] sys_snapshotrollback,
+    [SYS_snapshot_delete] sys_snapshotdelete,
     [SYS__shutdown] sys_shutdown,
 };
 
