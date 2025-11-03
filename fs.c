@@ -213,7 +213,7 @@ struct inode* ialloc(uint dev, uchar type)
         {
             memset(dip, 0, sizeof(*dip));
             dip->type  = type;
-            dip->flags = 0;
+            dip->flags = DI_WRITABLE;
             log_write(bp); // mark it allocated on the disk
             brelse(bp);
             return iget(dev, inum);
@@ -500,6 +500,11 @@ int writei(struct inode* ip, char* src, uint off, uint n)
         if(ip->major < 0 || ip->major >= NDEV || !devsw[ip->major].write)
             return -1;
         return devsw[ip->major].write(ip, src, n);
+    }
+
+    if((ip->flags & DI_WRITABLE) == 0)
+    {
+        return -1;
     }
 
     if(off > ip->size || off + n < off)

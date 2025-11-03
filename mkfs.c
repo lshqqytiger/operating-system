@@ -238,7 +238,7 @@ uint ialloc(uchar type)
 
     bzero(&din, sizeof(din));
     din.type  = type;
-    din.flags = 0;
+    din.flags = DI_WRITABLE;
     din.nlink = xshort(1);
     din.size  = xint(0);
     winode(inum, &din);
