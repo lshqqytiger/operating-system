@@ -177,7 +177,7 @@ int snapshotcreate(void)
     ilock(ssdir);
 
     // directories are writable
-    //ssdir->flags = DI_WRITABLE;
+    // ssdir->flags = DI_WRITABLE;
     ssdir->major = ssdir->minor = 0;
     ssdir->nlink                = 2;
     iupdate(ssdir);
@@ -250,7 +250,7 @@ int snapshotcreate(void)
             if(cp->type == T_FILE)
             {
                 // set CoW flag
-                //np->flags = DI_COW;
+                // np->flags = DI_COW;
                 // copy file content
                 memmove(np->addrs, cp->addrs, sizeof(cp->addrs));
             }
@@ -354,12 +354,12 @@ int snapshotdelete(int id)
             }
 
             cp->nlink = 0;
-            if(cp->type == T_FILE                 // directory blocks are not shared
+            if(cp->type == T_FILE                     // directory blocks are not shared
                /*&& (cp->flags & DI_SNAPSHOT) == 0*/) // this snapshot is not outdated
-                                                  // that means, the inode does not
-                                                  // have an individual block for it
-                                                  // so we must not call itrunc()
-                                                  // and invalidate here
+                                                      // that means, the inode does not
+                                                      // have an individual block for it
+                                                      // so we must not call itrunc()
+                                                      // and invalidate here
             {
                 cp->type = cp->valid = 0;
             }

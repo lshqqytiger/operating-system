@@ -6,7 +6,7 @@
 
 // Disk layout:
 // [ boot block | super block | log | inode blocks |
-//                                          free bit map | data blocks]
+//                                          block heads | data blocks]
 //
 // mkfs computes the super block and builds an initial file system. The
 // super block describes the disk layout:
@@ -18,7 +18,7 @@ struct superblock
     uint nlog;       // Number of log blocks
     uint logstart;   // Block number of first log block
     uint inodestart; // Block number of first inode block
-    uint bmapstart;  // Block number of first free map block
+    uint bheadstart; // Block number of first free map block
 };
 
 #define NDIRECT 12
@@ -43,11 +43,17 @@ struct dinode
 // Block containing inode i
 #define IBLOCK(i, sb) ((i) / IPB + sb.inodestart)
 
-// Bitmap bits per block
-#define BPB (BSIZE * 8)
+// # of block heads per block
+#define BHPB (BSIZE / sizeof(struct bhead))
 
-// Block of free map containing bit for block b
-#define BBLOCK(b, sb) (b / BPB + sb.bmapstart)
+#define BH_PRESENT 0x1
+#define BH_WRITABLE 0x2
+#define BH_COW 0x4
+
+struct bhead
+{
+    uchar flags : 4;
+};
 
 // Directory is a file containing a sequence of dirent structures.
 #define DIRSIZ 14

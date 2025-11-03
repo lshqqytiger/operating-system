@@ -24,12 +24,12 @@
 #define NINODES 200
 
 // Disk layout:
-// [ boot block | sb block | log | inode blocks | free bit map | data blocks ]
+// [ boot block | sb block | log | inode blocks | metadata | data blocks ]
 
-int nbitmap      = FSSIZE / (BSIZE * 8) + 1;
+int nheads       = (FSSIZE + BHPB - 1) / BHPB;
 int ninodeblocks = NINODES / IPB + 1;
 int nlog         = LOGSIZE;
-int nmeta;   // Number of meta blocks (boot, sb, nlog, inode, bitmap)
+int nmeta;   // Number of meta blocks (boot, sb, nlog, inode, head)
 int nblocks; // Number of data blocks
 
 int fsfd;
@@ -94,7 +94,7 @@ int main(int argc, char* argv[])
     }
 
     // 1 fs block = 1 disk sector
-    nmeta   = 2 + nlog + ninodeblocks + nbitmap;
+    nmeta   = 2 + nlog + ninodeblocks + nheads;
     nblocks = FSSIZE - nmeta;
 
     sb.size       = xint(FSSIZE);
@@ -103,14 +103,14 @@ int main(int argc, char* argv[])
     sb.nlog       = xint(nlog);
     sb.logstart   = xint(2);
     sb.inodestart = xint(2 + nlog);
-    sb.bmapstart  = xint(2 + nlog + ninodeblocks);
+    sb.bheadstart = xint(2 + nlog + ninodeblocks);
 
-    printf("nmeta %d (boot, super, log blocks %u inode blocks %u, bitmap blocks %u) blocks %d "
+    printf("nmeta %d (boot, super, log blocks %u inode blocks %u, head blocks %u) blocks %d "
            "total %d\n",
            nmeta,
            nlog,
            ninodeblocks,
-           nbitmap,
+           nheads,
            nblocks,
            FSSIZE);
 
@@ -247,18 +247,22 @@ uint ialloc(uchar type)
 
 void balloc(int used)
 {
-    uchar buf[BSIZE];
-    int i;
-
     printf("balloc: first %d blocks have been allocated\n", used);
     assert(used < BSIZE * 8);
-    bzero(buf, BSIZE);
-    for(i = 0; i < used; i++)
+
+    struct bhead buf[BHPB];
+    int q = (used + BHPB - 1) / BHPB;
+    int r = used % BHPB;
+    for(int b = 0; b < q; ++b)
     {
-        buf[i / 8] = buf[i / 8] | (0x1 << (i % 8));
+        bzero((uchar*)buf, BSIZE);
+        for(int i = 0; i < (b == q - 1 ? r : BHPB); ++i)
+        {
+            buf[i].flags = BH_PRESENT | BH_WRITABLE;
+        }
+        wsect(sb.bheadstart + b * BSIZE, (uchar*)buf);
     }
-    printf("balloc: write bitmap block at sector %d\n", sb.bmapstart);
-    wsect(sb.bmapstart, buf);
+    printf("balloc: write head block at sector %d\n", sb.bheadstart);
 }
 
 #define min(a, b) ((a) < (b) ? (a) : (b))

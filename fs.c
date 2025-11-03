@@ -49,24 +49,29 @@ static void bzero(int dev, int bno)
     brelse(bp);
 }
 
+static struct buf* breadhead(uint dev, uint blockno, struct bhead** hp)
+{
+    struct buf* bp = bread(dev, blockno / BHPB + sb.bheadstart);
+    *hp            = (struct bhead*)&bp->data[blockno % BHPB];
+    return bp;
+}
+
 // Blocks.
 
 // Allocate a zeroed disk block.
 static uint balloc(uint dev)
 {
-    int b, bi, m;
-    struct buf* bp;
+    int b, bi;
 
-    bp = 0;
-    for(b = 0; b < sb.size; b += BPB)
+    for(b = 0; b < sb.size; b += BHPB)
     {
-        bp = bread(dev, BBLOCK(b, sb));
-        for(bi = 0; bi < BPB && b + bi < sb.size; bi++)
+        struct bhead* hp;
+        struct buf* bp = breadhead(dev, b, &hp);
+        for(bi = 0; bi < BHPB; ++bi)
         {
-            m = 1 << (bi % 8);
-            if((bp->data[bi / 8] & m) == 0) // Is block free?
+            if((hp[bi].flags & BH_PRESENT) == 0) // Is block free?
             {
-                bp->data[bi / 8] |= m; // Mark block in use.
+                hp[bi].flags = BH_PRESENT | BH_WRITABLE; // Mark block in use.
                 log_write(bp);
                 brelse(bp);
                 bzero(dev, b + bi);
@@ -81,15 +86,13 @@ static uint balloc(uint dev)
 // Free a disk block.
 static void bfree(int dev, uint b)
 {
-    struct buf* bp;
-    int bi, m;
-
-    bp = bread(dev, BBLOCK(b, sb));
-    bi = b % BPB;
-    m  = 1 << (bi % 8);
-    if((bp->data[bi / 8] & m) == 0)
+    struct bhead* hp;
+    struct buf* bp = breadhead(dev, b, &hp);
+    if((hp->flags & BH_PRESENT) == 0)
+    {
         panic("freeing free block");
-    bp->data[bi / 8] &= ~m;
+    }
+    hp->flags &= ~BH_PRESENT;
     log_write(bp);
     brelse(bp);
 }
@@ -188,7 +191,7 @@ void iinit(int dev)
             sb.nlog,
             sb.logstart,
             sb.inodestart,
-            sb.bmapstart);
+            sb.bheadstart);
 }
 
 // PAGEBREAK!
