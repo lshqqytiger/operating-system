@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct bhead;
 
 // bio.c
 void binit(void);
@@ -36,7 +37,8 @@ int filestat(struct file*, struct stat*);
 int filewrite(struct file*, char*, int n);
 
 // fs.c
-struct bhead* breadhead(uint, uint, struct buf**);
+struct buf* breadhead(uint, uint, struct bhead**);
+void bfree(uint, uint);
 void readsb(int dev, struct superblock* sb);
 int dirlink(struct inode*, char*, uint);
 struct inode* dirlookup(struct inode*, char*, uint*);

@@ -5,9 +5,10 @@
 #include "mmu.h"
 #include "proc.h"
 #include "stat.h"
-#include "fs.h"
 #include "spinlock.h"
 #include "sleeplock.h"
+#include "fs.h"
+#include "buf.h"
 #include "file.h"
 #include "stddef.h"
 
@@ -182,7 +183,6 @@ int snapshotcreate(void)
     // directories are writable
     ssdir->major = ssdir->minor = 0;
     ssdir->nlink                = 2;
-    iupdate(ssdir);
 
     // stringify snapshot ID
     char buf[DIRSIZ];
@@ -193,6 +193,12 @@ int snapshotcreate(void)
     {
         panic("snapshotcreate: dirlink");
     }
+    iupdate(ssdir);
+
+    iunlock(ssdir);
+    iunlock(ssroot);
+
+    end_op();
 
     // iterate over directories/files
     // ip: pointer to inode in disk
@@ -200,6 +206,8 @@ int snapshotcreate(void)
     // ssroot: inode number of directory "/snapshot"
     void iterate(struct inode * ip, struct inode * pp, int ssroot)
     {
+        ilock(ip);
+
         struct dirent de;
         uint offset = 0;
         // read entries
@@ -228,9 +236,13 @@ int snapshotcreate(void)
 
             if(cp->type == T_DEV) // skip T_DEV
             {
-                iunlock(cp);
+                begin_op();
+                iunlockput(cp);
+                end_op();
                 continue;
             }
+
+            begin_op();
 
             struct inode* np = ialloc(ip->dev, cp->type);
             if(np == NULL) // no more inode available
@@ -244,33 +256,76 @@ int snapshotcreate(void)
             np->minor = cp->minor;
             np->nlink = cp->nlink;
             np->size  = cp->size;
+            iupdate(np);
+
+            ilock(pp);
             // link with parent
             if(dirlink(pp, de.name, np->inum) < 0)
             {
                 panic("snapshotcreate: dirlink");
             }
+            iupdate(pp);
+            iunlock(pp);
+
             if(cp->type == T_FILE)
             {
-                for(uint i = 0; i < NDIRECT; ++i)
-                {
-                    if(cp->addrs[i] == 0)
-                    {
-                        continue;
-                    }
+                // disallow write operations on snapshot files
+                np->flags &= ~DI_WRITABLE;
+                iupdate(np);
 
-                    struct buf* bp;
-                    struct bhead* hp = breadhead(cp->dev, cp->addrs[i], &bp);
-                    // unset WRITABLE flag
-                    hp->flags &= ~BH_WRITABLE;
-                    // set COW flag
-                    hp->flags |= BH_COW;
+                // set CoW on block[dev, blockno]
+                void setcow(uint dev, uint blockno)
+                {
+                    // read head
+                    struct bhead* hp;
+                    struct buf* bp = breadhead(dev, blockno, &hp);
+                    // unset WRITABLE flag and set COW flag
+                    hp->flags = (hp->flags & ~BH_WRITABLE) | BH_COW;
+                    // increase reference count
+                    ++hp->refcnt;
+                    // commit
                     log_write(bp);
                     brelse(bp);
                 }
+
+                // set CoW on blocks
+                for(uint i = 0; i < NDIRECT; ++i)
+                {
+                    if(cp->addrs[i] == 0) // skip holes
+                    {
+                        continue;
+                    }
+                    setcow(cp->dev, cp->addrs[i]);
+                }
+
+                // set CoW on indirect blocks
+                if(cp->addrs[NDIRECT] != 0)
+                {
+                    struct buf* tp = bread(cp->dev, cp->addrs[NDIRECT]);
+                    uint* table    = (uint*)tp->data;
+                    for(int i = 0; i < NINDIRECT; ++i)
+                    {
+                        if(table[i] == 0) // skip holes
+                        {
+                            continue;
+                        }
+                        setcow(cp->dev, table[i]);
+                        if(i % LOGSIZE == 0) // prevent log overflow
+                        {
+                            end_op();
+                            begin_op();
+                        }
+                    }
+                    brelse(tp);
+                }
+
                 // share blocks (CoW)
                 memmove(np->addrs, cp->addrs, sizeof(cp->addrs));
+                iupdate(np);
             }
-            iupdate(np);
+            end_op();
+
+            ilock(pp);
             if(cp->type == T_DIR)
             {
                 // make links
@@ -278,23 +333,33 @@ int snapshotcreate(void)
                 {
                     panic("snapshotcreate: dirlink");
                 }
+            }
+            iunlock(pp);
+
+            iunlock(cp);
+            iunlock(np);
+            if(cp->type == T_DIR)
+            {
                 // recurse
                 iterate(cp, np, ssroot);
             }
 
-            iunlock(cp);
-            iunlockput(np);
+            begin_op();
+            iput(cp);
+            iput(np);
+            end_op();
         }
+
+        iunlock(ip);
     }
 
     struct inode* root = namei("/");
-    ilock(root);
     iterate(root, ssdir, ssroot->inum);
-    iunlock(root);
 
-    iunlockput(ssdir);
-    iunlock(ssroot);
-
+    begin_op();
+    iput(root);
+    iput(ssdir);
+    iput(ssroot);
     end_op();
 
     return id;
@@ -336,8 +401,13 @@ int snapshotdelete(int id)
     }
     ilock(ssdir);
 
+    iunlock(ssroot);
+    iunlock(ssdir);
+
     void iterate(struct inode * ip)
     {
+        ilock(ip);
+
         struct dirent de;
         uint offset = 0;
         // read entries
@@ -365,16 +435,67 @@ int snapshotdelete(int id)
 
             if(cp->type == T_DIR)
             {
+                iunlock(cp);
                 // recurse
                 iterate(cp);
+                ilock(cp);
             }
+
+            // begin write operations on disks
+            begin_op();
 
             // iput() will call itrunc()
             // when cp->valid && cp->nlink == 0
             cp->nlink = 0;
             if(cp->type == T_FILE)
             {
-                // TODO: if a block is not shared (no BH_COW), bfree() the block.
+                // decrease reference count of the block[dev, blockno]
+                // if reference count <= 0, bfree() the block
+                void clearref(uint dev, uint blockno)
+                {
+                    struct bhead* hp;
+                    struct buf* bp = breadhead(dev, blockno, &hp);
+                    // decrease count
+                    --hp->refcnt;
+                    log_write(bp);
+                    // release early to avoid deadlock
+                    brelse(bp);
+                    if(hp->refcnt == 0) // free block
+                    {
+                        bfree(dev, blockno);
+                    }
+                }
+
+                // decrease reference count on blocks
+                for(uint i = 0; i < NDIRECT; ++i)
+                {
+                    if(cp->addrs[i] == 0) // skip holes
+                    {
+                        continue;
+                    }
+                    clearref(cp->dev, cp->addrs[i]);
+                }
+
+                // decrease reference count on indirect blocks
+                if(cp->addrs[NDIRECT] != 0)
+                {
+                    struct buf* tp = bread(cp->dev, cp->addrs[NDIRECT]);
+                    uint* table    = (uint*)tp->data;
+                    for(int i = 0; i < NINDIRECT; ++i)
+                    {
+                        if(table[i] == 0) // skip holes
+                        {
+                            continue;
+                        }
+                        clearref(cp->dev, table[i]);
+                        if(i % LOGSIZE == 0) // prevent log overflow
+                        {
+                            end_op();
+                            begin_op();
+                        }
+                    }
+                    brelse(tp);
+                }
 
                 // do not call itrunc() for files
                 // instead, invalidate them manually here
@@ -384,18 +505,26 @@ int snapshotdelete(int id)
             }
             iupdate(cp);
             iunlockput(cp);
+
+            end_op();
         }
+
+        iunlock(ip);
     }
+
+    iterate(ssdir);
 
     // begin write operations on disks
     begin_op();
 
-    iterate(ssdir);
+    ilock(ssdir);
 
     // truncate "/snapshot/[ID]"
     ssdir->nlink = 0;
     iupdate(ssdir);
     iunlockput(ssdir);
+
+    ilock(ssroot);
 
     // remove link to "/snapshot/[ID]" from the parent directory
     struct dirent de;

@@ -50,11 +50,14 @@ static void bzero(int dev, int bno)
     brelse(bp);
 }
 
-struct bhead* breadhead(uint dev, uint blockno, struct buf** bpp)
+struct buf* breadhead(uint dev, uint blockno, struct bhead** bpp)
 {
     struct buf* bp = bread(dev, blockno / BHPB + sb.bheadstart);
-    *bpp           = bp;
-    return &((struct bhead*)bp->data)[blockno % BHPB];
+    if(bpp != NULL)
+    {
+        *bpp = &((struct bhead*)bp->data)[blockno % BHPB];
+    }
+    return bp;
 }
 
 // Blocks.
@@ -66,13 +69,14 @@ static uint balloc(uint dev)
 
     for(b = 0; b < sb.size; b += BHPB)
     {
-        struct buf* bp;
-        struct bhead* hp = breadhead(dev, b, &bp);
+        struct bhead* hp;
+        struct buf* bp = breadhead(dev, b, &hp);
         for(bi = 0; bi < BHPB; ++bi)
         {
             if((hp[bi].flags & BH_PRESENT) == 0) // Is block free?
             {
-                hp[bi].flags = BH_PRESENT | BH_WRITABLE; // Mark block in use.
+                hp[bi].flags  = BH_PRESENT | BH_WRITABLE; // Mark block in use.
+                hp[bi].refcnt = 1; // assume that the block will be allocated to an inode
                 log_write(bp);
                 brelse(bp);
                 bzero(dev, b + bi);
@@ -85,10 +89,10 @@ static uint balloc(uint dev)
 }
 
 // Free a disk block.
-static void bfree(int dev, uint b)
+void bfree(uint dev, uint b)
 {
-    struct buf* bp;
-    struct bhead* hp = breadhead(dev, b, &bp);
+    struct bhead* hp;
+    struct buf* bp = breadhead(dev, b, &hp);
     if((hp->flags & BH_PRESENT) == 0)
     {
         panic("freeing free block");
@@ -515,19 +519,61 @@ int writei(struct inode* ip, char* src, uint off, uint n)
     uint m;
     for(uint tot = 0; tot < n; tot += m, off += m, src += m)
     {
-        struct buf* bp = bread(ip->dev, bmap(ip, off / BSIZE));
-        struct buf* pp;
-        struct bhead* hp = breadhead(ip->dev, bp->blockno, &pp);
+        uint bn        = off / BSIZE;
+        struct buf* bp = bread(ip->dev, bmap(ip, bn));
+        struct bhead* hp;
+        struct buf* pp = breadhead(ip->dev, bp->blockno, &hp);
+        // release all head blocks before balloc() to avoid deadlock
+        brelse(pp);
+
         if((hp->flags & BH_WRITABLE) == 0)
         {
             if((hp->flags & BH_COW) == 0)
             {
+                brelse(bp);
                 return -1;
             }
 
-            panic("TODO");
+            uint blockno   = balloc(ip->dev);
+            struct buf* np = bread(ip->dev, blockno);
+            struct bhead* nhp;
+            pp = breadhead(ip->dev, blockno, &nhp);
+
+            nhp->flags = (hp->flags & ~BH_COW) | BH_WRITABLE;
+            log_write(pp);
+            brelse(pp);
+
+            memmove(np->data, bp->data, BSIZE);
+
+            if(bn < NDIRECT)
+            {
+                ip->addrs[bn] = blockno;
+                iupdate(ip);
+            }
+            else
+            {
+                bn -= NDIRECT;
+                struct buf* bp = bread(ip->dev, ip->addrs[NDIRECT]);
+                uint* table    = (uint*)bp->data;
+                table[bn]      = blockno;
+                log_write(bp);
+                brelse(bp);
+            }
+
+            pp = breadhead(ip->dev, bp->blockno, NULL);
+            --hp->refcnt;
+            log_write(pp);
+            brelse(pp);
+
+            if(hp->refcnt == 0)
+            {
+                bfree(ip->dev, bp->blockno);
+            }
+
+            brelse(bp);
+
+            bp = np;
         }
-        brelse(pp);
 
         m = min(n - tot, BSIZE - off % BSIZE);
         memmove(bp->data + off % BSIZE, src, m);

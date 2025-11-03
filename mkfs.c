@@ -258,7 +258,8 @@ void balloc(int used)
         bzero((uchar*)buf, BSIZE);
         for(int i = 0; i < (b == q - 1 ? r : BHPB); ++i)
         {
-            buf[i].flags = BH_PRESENT | BH_WRITABLE;
+            buf[i].flags  = BH_PRESENT | BH_WRITABLE;
+            buf[i].refcnt = 1;
         }
         wsect(sb.bheadstart + b, (uchar*)buf);
     }

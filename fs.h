@@ -54,7 +54,8 @@ struct dinode
 
 struct bhead
 {
-    uchar flags;
+    uchar flags : 3;  // block flags
+    uchar refcnt : 5; // reference count (# of inode targetting this block)
 };
 
 // Directory is a file containing a sequence of dirent structures.
