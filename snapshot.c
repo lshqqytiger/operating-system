@@ -311,15 +311,84 @@ int snapshotdelete(int id)
 
     char name[DIRSIZ];
     itoa(id, name, 10);
-    struct inode* ssdir = dirlookup(ssroot, name, NULL);
+    uint offset;
+    struct inode* ssdir = dirlookup(ssroot, name, &offset);
     if(ssdir == NULL)
     {
         panic("snapshotdelete: dirlookup");
     }
+    ilock(ssdir);
 
     // TODO: delete snapshot
+    void iterate(struct inode * ip)
+    {
+        struct dirent de;
+        uint offset = 0;
+        // read entries
+        while(readi(ip, (char*)&de, offset, sizeof(de)) == sizeof(de))
+        {
+            offset += sizeof(de);
 
-    iunlock(ssroot);
+            if(de.inum == 0) // skip if truncated
+            {
+                continue;
+            }
+            if(namecmp(de.name, ".") == 0      // link to the directory itself
+               || namecmp(de.name, "..") == 0) // link to parent
+            {
+                continue;
+            }
+
+            // get inode
+            struct inode* cp = iget(ip->dev, de.inum);
+            if(cp == NULL) // ??
+            {
+                panic("snapshotdelete: iget");
+            }
+            ilock(cp);
+
+            if(cp->type == T_DIR)
+            {
+                // recurse
+                iterate(cp);
+            }
+
+            cp->nlink = 0;
+            if(cp->type == T_FILE                 // directory blocks are not shared
+               /*&& (cp->flags & DI_SNAPSHOT) == 0*/) // this snapshot is not outdated
+                                                  // that means, the inode does not
+                                                  // have an individual block for it
+                                                  // so we must not call itrunc()
+                                                  // and invalidate here
+            {
+                cp->type = cp->valid = 0;
+            }
+            iupdate(cp);
+            // iput() will call itrunc()
+            // when cp->valid && cp->nlink == 0
+            iunlockput(cp);
+        }
+    }
+
+    // begin write operations on disks
+    begin_op();
+
+    iterate(ssdir);
+
+    ssdir->nlink = 0;
+    iupdate(ssdir);
+    iunlockput(ssdir);
+
+    struct dirent de;
+    memset(&de, 0, sizeof(de));
+    if(writei(ssroot, (char*)&de, offset, sizeof(de)) != sizeof(de))
+    {
+        panic("snapshotdelete: writei");
+    }
+
+    iunlockput(ssroot);
+
+    end_op();
 
     return 0;
 }
