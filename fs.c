@@ -50,11 +50,11 @@ static void bzero(int dev, int bno)
     brelse(bp);
 }
 
-struct bhead* breadhead(uint dev, uint blockno, struct buf** bp)
+struct bhead* breadhead(uint dev, uint blockno, struct buf** bpp)
 {
-    struct buf* b = bread(dev, blockno / BHPB + sb.bheadstart);
-    *bp           = b;
-    return (struct bhead*)&b->data[blockno % BHPB];
+    struct buf* bp = bread(dev, blockno / BHPB + sb.bheadstart);
+    *bpp           = bp;
+    return (struct bhead*)&bp->data[blockno % BHPB];
 }
 
 // Blocks.
@@ -511,9 +511,8 @@ int writei(struct inode* ip, char* src, uint off, uint n)
     for(uint tot = 0; tot < n; tot += m, off += m, src += m)
     {
         struct buf* bp = bread(ip->dev, bmap(ip, off / BSIZE));
-
         struct buf* pp;
-        struct bhead* hp = breadhead(bp->dev, bp->blockno, &pp);
+        struct bhead* hp = breadhead(ip->dev, bp->blockno, &pp);
         if((hp->flags & BH_WRITABLE) == 0)
         {
             if((hp->flags & BH_COW) == 0)

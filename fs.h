@@ -52,7 +52,7 @@ struct dinode
 
 struct bhead
 {
-    uchar flags : 4;
+    uchar flags;
 };
 
 // Directory is a file containing a sequence of dirent structures.
