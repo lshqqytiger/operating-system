@@ -54,7 +54,7 @@ struct bhead* breadhead(uint dev, uint blockno, struct buf** bpp)
 {
     struct buf* bp = bread(dev, blockno / BHPB + sb.bheadstart);
     *bpp           = bp;
-    return (struct bhead*)&bp->data[blockno % BHPB];
+    return &((struct bhead*)bp->data)[blockno % BHPB];
 }
 
 // Blocks.

@@ -24,12 +24,12 @@
 #define NINODES 200
 
 // Disk layout:
-// [ boot block | sb block | log | inode blocks | metadata | data blocks ]
+// [ boot block | sb block | log | inode blocks | block heads | data blocks ]
 
 int nheads       = (FSSIZE + BHPB - 1) / BHPB;
 int ninodeblocks = NINODES / IPB + 1;
 int nlog         = LOGSIZE;
-int nmeta;   // Number of meta blocks (boot, sb, nlog, inode, head)
+int nmeta;   // Number of meta blocks (boot, sb, nlog, inode, bhead)
 int nblocks; // Number of data blocks
 
 int fsfd;
@@ -260,7 +260,7 @@ void balloc(int used)
         {
             buf[i].flags = BH_PRESENT | BH_WRITABLE;
         }
-        wsect(sb.bheadstart + b * BSIZE, (uchar*)buf);
+        wsect(sb.bheadstart + b, (uchar*)buf);
     }
     printf("balloc: write head block at sector %d\n", sb.bheadstart);
 }

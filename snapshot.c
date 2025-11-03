@@ -13,9 +13,9 @@
 
 //         7654 3210
 // slot: 0b0000_0000
-#define NSLOT (NSNAPSHOT / sizeof(uchar))
-#define INDEX(id) (id / sizeof(uchar))
-#define OFFSET(id) (id % sizeof(uchar))
+#define NSLOT (NSNAPSHOT / 8)
+#define INDEX(id) (id / 8)
+#define OFFSET(id) (id % 8)
 
 struct
 {
@@ -40,11 +40,12 @@ void snapshotinit(void)
 
     // get snapshot directory inode
     struct inode* dp = dirlookup(root, "snapshot", NULL);
+
+    // beginning of write operations on disk
+    begin_op();
+
     if(dp == NULL) // no snapshot directory
     {
-        // beginning of write operations on disk
-        begin_op();
-
         // allocate new directory inode
         dp = ialloc(root->dev, T_DIR);
         if(dp == NULL)
@@ -57,7 +58,6 @@ void snapshotinit(void)
         // set up the inode
         dp->major = dp->minor = 0;
         dp->nlink             = 2;
-        iupdate(dp);
 
         // link inodes
         if(dirlink(dp, ".", dp->inum) < 0 || dirlink(dp, "..", root->inum) < 0 ||
@@ -65,6 +65,7 @@ void snapshotinit(void)
         {
             panic("snapshotinit: dirlink");
         }
+        iupdate(dp);
 
         allocator.free = 0;
 
@@ -117,8 +118,10 @@ void snapshotinit(void)
         allocator.free = max + 1;
 
         // release locks
-        iunlock(root);
-        iunlock(dp);
+        iunlockput(root);
+        iunlockput(dp);
+
+        end_op();
 
         // acquire allocator lock and move ids array
         acquire(&allocator.lock);
@@ -325,6 +328,7 @@ int snapshotdelete(int id)
     char name[DIRSIZ];
     itoa(id, name, 10);
     uint offset;
+    // get inode of directory "/snapshot/[ID]"
     struct inode* ssdir = dirlookup(ssroot, name, &offset);
     if(ssdir == NULL)
     {
@@ -388,10 +392,12 @@ int snapshotdelete(int id)
 
     iterate(ssdir);
 
+    // truncate "/snapshot/[ID]"
     ssdir->nlink = 0;
     iupdate(ssdir);
     iunlockput(ssdir);
 
+    // remove link to "/snapshot/[ID]" from the parent directory
     struct dirent de;
     memset(&de, 0, sizeof(de));
     if(writei(ssroot, (char*)&de, offset, sizeof(de)) != sizeof(de))
