@@ -195,7 +195,7 @@ static struct inode* iget(uint dev, uint inum);
 
 // PAGEBREAK!
 //  Allocate an inode on device dev.
-//  Mark it as allocated by  giving it type type.
+//  Mark it as allocated by giving it type type.
 //  Returns an unlocked but allocated and referenced inode.
 struct inode* ialloc(uint dev, short type)
 {
@@ -207,8 +207,8 @@ struct inode* ialloc(uint dev, short type)
     {
         bp  = bread(dev, IBLOCK(inum, sb));
         dip = (struct dinode*)bp->data + inum % IPB;
-        if(dip->type == 0)
-        { // a free inode
+        if(dip->type == 0) // a free inode
+        {
             memset(dip, 0, sizeof(*dip));
             dip->type = type;
             log_write(bp); // mark it allocated on the disk
