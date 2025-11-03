@@ -197,7 +197,7 @@ static struct inode* iget(uint dev, uint inum);
 //  Allocate an inode on device dev.
 //  Mark it as allocated by giving it type type.
 //  Returns an unlocked but allocated and referenced inode.
-struct inode* ialloc(uint dev, short type)
+struct inode* ialloc(uint dev, uchar type)
 {
     int inum;
     struct buf* bp;
@@ -210,7 +210,8 @@ struct inode* ialloc(uint dev, short type)
         if(dip->type == 0) // a free inode
         {
             memset(dip, 0, sizeof(*dip));
-            dip->type = type;
+            dip->type  = type;
+            dip->flags = 0;
             log_write(bp); // mark it allocated on the disk
             brelse(bp);
             return iget(dev, inum);
@@ -232,6 +233,7 @@ void iupdate(struct inode* ip)
     bp         = bread(ip->dev, IBLOCK(ip->inum, sb));
     dip        = (struct dinode*)bp->data + ip->inum % IPB;
     dip->type  = ip->type;
+    dip->flags = ip->flags;
     dip->major = ip->major;
     dip->minor = ip->minor;
     dip->nlink = ip->nlink;
@@ -305,6 +307,7 @@ void ilock(struct inode* ip)
         bp        = bread(ip->dev, IBLOCK(ip->inum, sb));
         dip       = (struct dinode*)bp->data + ip->inum % IPB;
         ip->type  = dip->type;
+        ip->flags = dip->flags;
         ip->major = dip->major;
         ip->minor = dip->minor;
         ip->nlink = dip->nlink;

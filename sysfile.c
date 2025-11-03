@@ -238,7 +238,7 @@ bad:
     return -1;
 }
 
-static struct inode* create(char* path, short type, short major, short minor)
+static struct inode* create(char* path, uchar type, short major, short minor)
 {
     struct inode *ip, *dp;
     char name[DIRSIZ];

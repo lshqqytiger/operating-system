@@ -23,7 +23,8 @@ struct inode
     struct sleeplock lock; // protects everything below here
     int valid;             // inode has been read from disk?
 
-    short type; // copy of disk inode
+    uchar type; // copy of disk inode
+    uchar flags;
     short major;
     short minor;
     short nlink;

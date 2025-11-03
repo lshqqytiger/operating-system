@@ -28,7 +28,8 @@ struct superblock
 // On-disk inode structure
 struct dinode
 {
-    short type;              // File type
+    uchar type;              // File type
+    uchar flags;             // inode flags
     short major;             // Major device number (T_DEV only)
     short minor;             // Minor device number (T_DEV only)
     short nlink;             // Number of links to inode in file system
