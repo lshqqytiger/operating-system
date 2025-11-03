@@ -177,7 +177,6 @@ int snapshotcreate(void)
     ilock(ssdir);
 
     // directories are writable
-    // ssdir->flags = DI_WRITABLE;
     ssdir->major = ssdir->minor = 0;
     ssdir->nlink                = 2;
     iupdate(ssdir);
@@ -249,9 +248,7 @@ int snapshotcreate(void)
             }
             if(cp->type == T_FILE)
             {
-                // set CoW flag
-                // np->flags = DI_COW;
-                // copy file content
+                // share blocks (CoW)
                 memmove(np->addrs, cp->addrs, sizeof(cp->addrs));
             }
             iupdate(np);
@@ -319,7 +316,6 @@ int snapshotdelete(int id)
     }
     ilock(ssdir);
 
-    // TODO: delete snapshot
     void iterate(struct inode * ip)
     {
         struct dirent de;
@@ -353,6 +349,8 @@ int snapshotdelete(int id)
                 iterate(cp);
             }
 
+            // iput() will call itrunc()
+            // when cp->valid && cp->nlink == 0
             cp->nlink = 0;
             if(cp->type == T_FILE                     // directory blocks are not shared
                /*&& (cp->flags & DI_SNAPSHOT) == 0*/) // this snapshot is not outdated
@@ -364,8 +362,6 @@ int snapshotdelete(int id)
                 cp->type = cp->valid = 0;
             }
             iupdate(cp);
-            // iput() will call itrunc()
-            // when cp->valid && cp->nlink == 0
             iunlockput(cp);
         }
     }
