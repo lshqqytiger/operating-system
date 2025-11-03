@@ -1,5 +1,6 @@
 #include "types.h"
 #include "x86.h"
+#include "stddef.h"
 
 void* memset(void* dst, int c, uint n)
 {
@@ -37,6 +38,32 @@ int atoi(const char* s)
     while('0' <= *s && *s <= '9')
         n = n * 10 + *s++ - '0';
     return n;
+}
+
+char* itoa(int value, char* result, int radix)
+{
+    if(value < 0 || radix != 10) // not implemented
+    {
+        return NULL;
+    }
+
+    char* ptr = result;
+    do
+    {
+        int temp = value;
+        value /= radix;
+        *ptr++ = "9876543210123456789"[9 + temp - value * radix];
+    } while(value != 0);
+
+    *ptr-- = '\0';
+    while(result < ptr)
+    {
+        char c    = *ptr;
+        *ptr--    = *result;
+        *result++ = c;
+    }
+
+    return result;
 }
 
 void* memmove(void* dst, const void* src, uint n)
