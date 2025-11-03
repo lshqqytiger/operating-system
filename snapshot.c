@@ -89,15 +89,15 @@ void snapshotinit(void)
         // acquire lock on snapshot directory
         ilock(dp);
 
-        int max    = -1;
-        int offset = 0;
+        int max     = -1;
+        uint offset = 0;
         struct dirent de;
         // iterate over directory entries
         while(readi(dp, (char*)&de, offset, sizeof(de)) == sizeof(de))
         {
             offset += sizeof(de);
 
-            if(de.inum == 0)
+            if(de.inum == 0) // skip if truncated
             {
                 continue;
             }
@@ -153,6 +153,8 @@ int snapshotcreate(void)
         }
     }
 
+    allocator.ids[INDEX(id)] |= 1 << OFFSET(id);
+
     release(&allocator.lock);
 
     // inode of directory "/snapshot"
@@ -197,13 +199,13 @@ int snapshotcreate(void)
     void iterate(struct inode * ip, struct inode * pp, int ssroot)
     {
         struct dirent de;
-        int offset = 0;
-        // read dirent
+        uint offset = 0;
+        // read entries
         while(readi(ip, (char*)&de, offset, sizeof(de)) == sizeof(de))
         {
             offset += sizeof(de);
 
-            if(de.inum == 0)
+            if(de.inum == 0) // skip if truncated
             {
                 continue;
             }
