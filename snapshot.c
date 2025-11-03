@@ -51,7 +51,6 @@ void snapshotinit(void)
         {
             panic("snapshotinit: ialloc");
         }
-
         // acquire lock on the inode
         ilock(dp);
 
@@ -61,7 +60,7 @@ void snapshotinit(void)
         iupdate(dp);
 
         // link inodes
-        if(dirlink(dp, ".", dp->inum) < 0 || dirlink(dp, "..", dp->inum) < 0 ||
+        if(dirlink(dp, ".", dp->inum) < 0 || dirlink(dp, "..", root->inum) < 0 ||
            dirlink(root, "snapshot", dp->inum) < 0)
         {
             panic("snapshotinit: dirlink");
@@ -90,22 +89,34 @@ void snapshotinit(void)
         // acquire lock on snapshot directory
         ilock(dp);
 
-        int max    = 0;
+        int max    = -1;
         int offset = 0;
         struct dirent de;
         // iterate over directory entries
-        while(readi(dp, (char*)&de, offset, sizeof(struct dirent)) == sizeof(struct dirent))
+        while(readi(dp, (char*)&de, offset, sizeof(de)) == sizeof(de))
         {
+            offset += sizeof(de);
+
+            if(de.inum == 0)
+            {
+                continue;
+            }
+            if((de.name[0] == '.' &&
+                (de.name[1] == '\0'                             // link to the directory itself
+                 || (de.name[1] == '.' && de.name[2] == '\0'))) // link to parent
+            )
+            {
+                continue;
+            }
+
             int id = atoi(de.name);
-            if(max < id)
+            if(max < id && id != NSNAPSHOT - 1)
             {
                 max = id;
             }
             ids[INDEX(id)] |= 1 << OFFSET(id);
-            offset += sizeof(struct dirent);
         }
-        // ignore holes
-        allocator.free = max;
+        allocator.free = max + 1;
 
         // release locks
         iunlock(root);
@@ -126,6 +137,7 @@ int snapshotcreate(void)
     int id = allocator.free;
     if(id < 0) // reached system limitation
     {
+        release(&allocator.lock);
         return -1;
     }
 
@@ -136,7 +148,7 @@ int snapshotcreate(void)
     for(int n = id + 1; n < id + NSNAPSHOT - 1; ++n)
     {
         int id = n % NSNAPSHOT;
-        if((allocator.ids[INDEX(id)] & (1 << OFFSET(id))) != 0) // found available id
+        if((allocator.ids[INDEX(id)] & (1 << OFFSET(id))) == 0) // found available id
         {
             allocator.free = id;
             break;
