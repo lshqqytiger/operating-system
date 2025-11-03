@@ -21,6 +21,7 @@
 #include "fs.h"
 #include "buf.h"
 #include "file.h"
+#include "stddef.h"
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 static void itrunc(struct inode*);
@@ -49,11 +50,11 @@ static void bzero(int dev, int bno)
     brelse(bp);
 }
 
-static struct buf* breadhead(uint dev, uint blockno, struct bhead** hp)
+struct bhead* breadhead(uint dev, uint blockno, struct buf** bp)
 {
-    struct buf* bp = bread(dev, blockno / BHPB + sb.bheadstart);
-    *hp            = (struct bhead*)&bp->data[blockno % BHPB];
-    return bp;
+    struct buf* b = bread(dev, blockno / BHPB + sb.bheadstart);
+    *bp           = b;
+    return (struct bhead*)&b->data[blockno % BHPB];
 }
 
 // Blocks.
@@ -65,8 +66,8 @@ static uint balloc(uint dev)
 
     for(b = 0; b < sb.size; b += BHPB)
     {
-        struct bhead* hp;
-        struct buf* bp = breadhead(dev, b, &hp);
+        struct buf* bp;
+        struct bhead* hp = breadhead(dev, b, &bp);
         for(bi = 0; bi < BHPB; ++bi)
         {
             if((hp[bi].flags & BH_PRESENT) == 0) // Is block free?
@@ -86,8 +87,8 @@ static uint balloc(uint dev)
 // Free a disk block.
 static void bfree(int dev, uint b)
 {
-    struct bhead* hp;
-    struct buf* bp = breadhead(dev, b, &hp);
+    struct buf* bp;
+    struct bhead* hp = breadhead(dev, b, &bp);
     if((hp->flags & BH_PRESENT) == 0)
     {
         panic("freeing free block");
@@ -494,9 +495,6 @@ int readi(struct inode* ip, char* dst, uint off, uint n)
 // Caller must hold ip->lock.
 int writei(struct inode* ip, char* src, uint off, uint n)
 {
-    uint tot, m;
-    struct buf* bp;
-
     if(ip->type == T_DEV)
     {
         if(ip->major < 0 || ip->major >= NDEV || !devsw[ip->major].write)
@@ -509,10 +507,25 @@ int writei(struct inode* ip, char* src, uint off, uint n)
     if(off + n > MAXFILE * BSIZE)
         return -1;
 
-    for(tot = 0; tot < n; tot += m, off += m, src += m)
+    uint m;
+    for(uint tot = 0; tot < n; tot += m, off += m, src += m)
     {
-        bp = bread(ip->dev, bmap(ip, off / BSIZE));
-        m  = min(n - tot, BSIZE - off % BSIZE);
+        struct buf* bp = bread(ip->dev, bmap(ip, off / BSIZE));
+
+        struct buf* pp;
+        struct bhead* hp = breadhead(bp->dev, bp->blockno, &pp);
+        if((hp->flags & BH_WRITABLE) == 0)
+        {
+            if((hp->flags & BH_COW) == 0)
+            {
+                return -1;
+            }
+
+            panic("TODO");
+        }
+        brelse(pp);
+
+        m = min(n - tot, BSIZE - off % BSIZE);
         memmove(bp->data + off % BSIZE, src, m);
         log_write(bp);
         brelse(bp);

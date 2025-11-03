@@ -248,6 +248,22 @@ int snapshotcreate(void)
             }
             if(cp->type == T_FILE)
             {
+                for(uint i = 0; i < NDIRECT; ++i)
+                {
+                    if(cp->addrs[i] == 0)
+                    {
+                        continue;
+                    }
+
+                    struct buf* bp;
+                    struct bhead* hp = breadhead(cp->dev, cp->addrs[i], &bp);
+                    // unset WRITABLE flag
+                    hp->flags &= ~BH_WRITABLE;
+                    // set COW flag
+                    hp->flags |= BH_COW;
+                    log_write(bp);
+                    brelse(bp);
+                }
                 // share blocks (CoW)
                 memmove(np->addrs, cp->addrs, sizeof(cp->addrs));
             }
@@ -352,13 +368,14 @@ int snapshotdelete(int id)
             // iput() will call itrunc()
             // when cp->valid && cp->nlink == 0
             cp->nlink = 0;
-            if(cp->type == T_FILE                     // directory blocks are not shared
-               /*&& (cp->flags & DI_SNAPSHOT) == 0*/) // this snapshot is not outdated
-                                                      // that means, the inode does not
-                                                      // have an individual block for it
-                                                      // so we must not call itrunc()
-                                                      // and invalidate here
+            if(cp->type == T_FILE)
             {
+                // TODO: if a block is not shared (no BH_COW), bfree() the block.
+
+                // do not call itrunc() for files
+                // instead, invalidate them manually here
+                // we already bfree()ed the blocks
+                // which are not shared
                 cp->type = cp->valid = 0;
             }
             iupdate(cp);
