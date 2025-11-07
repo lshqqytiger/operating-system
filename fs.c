@@ -102,6 +102,23 @@ void bfree(uint dev, uint b)
     brelse(bp);
 }
 
+// decrease reference count of the block[dev, blockno]
+// if reference count <= 0, bfree() the block
+void bclearref(uint dev, uint blockno)
+{
+    struct bhead* hp;
+    struct buf* bp = breadhead(dev, blockno, &hp);
+    // decrease count
+    --hp->refcnt;
+    log_write(bp);
+    // release early to avoid deadlock
+    brelse(bp);
+    if(hp->refcnt == 0) // free block
+    {
+        bfree(dev, blockno);
+    }
+}
+
 // Inodes.
 //
 // An inode describes a single unnamed file.
@@ -422,27 +439,32 @@ static uint bmap(struct inode* ip, uint bn)
 // not an open file or current directory).
 static void itrunc(struct inode* ip)
 {
-    int i, j;
-    struct buf* bp;
-    uint* a;
-
-    for(i = 0; i < NDIRECT; i++)
+    if((ip->flags & DI_WRITABLE) == 0)
     {
-        if(ip->addrs[i])
+        panic("itrunc: truncating readonly inode");
+    }
+
+    for(int i = 0; i < NDIRECT; i++)
+    {
+        if(ip->addrs[i] == 0)
         {
-            bfree(ip->dev, ip->addrs[i]);
-            ip->addrs[i] = 0;
+            continue;
         }
+        bclearref(ip->dev, ip->addrs[i]);
+        ip->addrs[i] = 0;
     }
 
     if(ip->addrs[NDIRECT])
     {
-        bp = bread(ip->dev, ip->addrs[NDIRECT]);
-        a  = (uint*)bp->data;
-        for(j = 0; j < NINDIRECT; j++)
+        struct buf* bp = bread(ip->dev, ip->addrs[NDIRECT]);
+        uint* a        = (uint*)bp->data;
+        for(int j = 0; j < NINDIRECT; j++)
         {
-            if(a[j])
-                bfree(ip->dev, a[j]);
+            if(a[j] == 0)
+            {
+                continue;
+            }
+            bclearref(ip->dev, a[j]);
         }
         brelse(bp);
         bfree(ip->dev, ip->addrs[NDIRECT]);
@@ -560,16 +582,8 @@ int writei(struct inode* ip, char* src, uint off, uint n)
                 brelse(bp);
             }
 
-            pp = breadhead(ip->dev, bp->blockno, NULL);
-            --hp->refcnt;
-            log_write(pp);
-            brelse(pp);
-
-            if(hp->refcnt == 0)
-            {
-                bfree(ip->dev, bp->blockno);
-            }
-
+            // decrease reference count
+            bclearref(ip->dev, bp->blockno);
             brelse(bp);
 
             bp = np;

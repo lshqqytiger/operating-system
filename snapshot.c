@@ -367,7 +367,39 @@ int snapshotcreate(void)
 
 int snapshotrollback(int id)
 {
+    acquire(&allocator.lock);
+
+    if((allocator.ids[INDEX(id)] & (1 << OFFSET(id))) == 0)
+    {
+        release(&allocator.lock);
+        return -1;
+    }
+
+    release(&allocator.lock);
+
+    struct inode* ssroot = namei("/snapshot");
+    if(ssroot == NULL)
+    {
+        panic("snapshotrollback: namei");
+    }
+    ilock(ssroot);
+
+    char name[DIRSIZ];
+    itoa(id, name, 10);
+    uint offset;
+    // get inode of directory "/snapshot/[ID]"
+    struct inode* ssdir = dirlookup(ssroot, name, &offset);
+    if(ssdir == NULL)
+    {
+        panic("snapshotrollback: dirlookup");
+    }
+    ilock(ssdir);
+
+    iunlock(ssroot);
+    iunlock(ssdir);
+
     // TODO: rollback to snapshot
+
     return 0;
 }
 
@@ -449,23 +481,6 @@ int snapshotdelete(int id)
             cp->nlink = 0;
             if(cp->type == T_FILE)
             {
-                // decrease reference count of the block[dev, blockno]
-                // if reference count <= 0, bfree() the block
-                void clearref(uint dev, uint blockno)
-                {
-                    struct bhead* hp;
-                    struct buf* bp = breadhead(dev, blockno, &hp);
-                    // decrease count
-                    --hp->refcnt;
-                    log_write(bp);
-                    // release early to avoid deadlock
-                    brelse(bp);
-                    if(hp->refcnt == 0) // free block
-                    {
-                        bfree(dev, blockno);
-                    }
-                }
-
                 // decrease reference count on blocks
                 for(uint i = 0; i < NDIRECT; ++i)
                 {
@@ -473,7 +488,7 @@ int snapshotdelete(int id)
                     {
                         continue;
                     }
-                    clearref(cp->dev, cp->addrs[i]);
+                    bclearref(cp->dev, cp->addrs[i]);
                 }
 
                 // decrease reference count on indirect blocks
@@ -487,7 +502,7 @@ int snapshotdelete(int id)
                         {
                             continue;
                         }
-                        clearref(cp->dev, table[i]);
+                        bclearref(cp->dev, table[i]);
                         if(i % LOGSIZE == 0) // prevent log overflow
                         {
                             end_op();
@@ -495,13 +510,15 @@ int snapshotdelete(int id)
                         }
                     }
                     brelse(tp);
+                    bfree(cp->dev, cp->addrs[NDIRECT]);
+                    cp->addrs[NDIRECT] = 0;
                 }
 
                 // do not call itrunc() for files
                 // instead, invalidate them manually here
                 // we already bfree()ed the blocks
                 // which are not shared
-                cp->type = cp->valid = 0;
+                cp->type = cp->valid = cp->size = 0;
             }
             iupdate(cp);
             iunlockput(cp);

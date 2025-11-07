@@ -37,8 +37,9 @@ int filestat(struct file*, struct stat*);
 int filewrite(struct file*, char*, int n);
 
 // fs.c
-struct buf* breadhead(uint, uint, struct bhead**);
+void bclearref(uint, uint);
 void bfree(uint, uint);
+struct buf* breadhead(uint, uint, struct bhead**);
 void readsb(int dev, struct superblock* sb);
 int dirlink(struct inode*, char*, uint);
 struct inode* dirlookup(struct inode*, char*, uint*);

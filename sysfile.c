@@ -208,6 +208,12 @@ int sys_unlink(void)
 
     if(ip->nlink < 1)
         panic("unlink: nlink < 1");
+
+    if((ip->flags & DI_WRITABLE) == 0)
+    {
+        iunlockput(ip);
+        goto bad;
+    }
     if(ip->type == T_DIR && !isdirempty(ip))
     {
         iunlockput(ip);
