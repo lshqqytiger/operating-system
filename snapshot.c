@@ -324,7 +324,6 @@ int snapshotcreate(void)
                 memmove(np->addrs, cp->addrs, sizeof(cp->addrs));
                 iupdate(np);
             }
-            end_op();
 
             ilock(pp);
             if(cp->type == T_DIR)
@@ -339,6 +338,9 @@ int snapshotcreate(void)
 
             iunlock(cp);
             iunlock(np);
+
+            end_op();
+
             if(cp->type == T_DIR)
             {
                 // recurse
