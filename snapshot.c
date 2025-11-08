@@ -265,6 +265,14 @@ int snapshotcreate(void)
             {
                 panic("snapshotcreate: dirlink");
             }
+            if(cp->type == T_DIR)
+            {
+                // make links
+                if(dirlink(np, ".", np->inum) < 0 || dirlink(np, "..", pp->inum) < 0)
+                {
+                    panic("snapshotcreate: dirlink");
+                }
+            }
             iupdate(pp);
             iunlock(pp);
 
@@ -324,17 +332,6 @@ int snapshotcreate(void)
                 memmove(np->addrs, cp->addrs, sizeof(cp->addrs));
                 iupdate(np);
             }
-
-            ilock(pp);
-            if(cp->type == T_DIR)
-            {
-                // make links
-                if(dirlink(np, ".", np->inum) < 0 || dirlink(np, "..", pp->inum) < 0)
-                {
-                    panic("snapshotcreate: dirlink");
-                }
-            }
-            iunlock(pp);
 
             iunlock(cp);
             iunlock(np);
