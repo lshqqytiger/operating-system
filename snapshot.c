@@ -195,8 +195,9 @@ int snapshotcreate(void)
     }
     iupdate(ssdir);
 
+    uint inum = ssroot->inum;
+    iunlockput(ssroot);
     iunlock(ssdir);
-    iunlock(ssroot);
 
     end_op();
 
@@ -204,7 +205,7 @@ int snapshotcreate(void)
     // ip: pointer to inode in disk
     // pp: pointer to parent inode in snapshot directory
     // ssroot: inode number of directory "/snapshot"
-    void iterate(struct inode * ip, struct inode * pp, int ssroot)
+    void iterate(struct inode * ip, struct inode * pp, uint ssroot)
     {
         ilock(ip);
 
@@ -354,12 +355,11 @@ int snapshotcreate(void)
     }
 
     struct inode* root = namei("/");
-    iterate(root, ssdir, ssroot->inum);
+    iterate(root, ssdir, inum);
 
     begin_op();
     iput(root);
     iput(ssdir);
-    iput(ssroot);
     end_op();
 
     return id;
