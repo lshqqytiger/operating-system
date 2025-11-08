@@ -102,7 +102,7 @@ static void ssunlink(struct inode* ip)
         {
             struct buf* tp = bread(ip->dev, ip->addrs[NDIRECT]);
             uint* table    = (uint*)tp->data;
-            for(int i = 0; i < NINDIRECT; ++i)
+            for(uint i = 0; i < NINDIRECT; ++i)
             {
                 if(table[i] == 0) // skip holes
                 {
