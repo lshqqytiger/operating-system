@@ -38,6 +38,7 @@ int filewrite(struct file*, char*, int n);
 
 // fs.c
 void bclearref(uint, uint);
+void bcow(uint, uint);
 void bfree(uint, uint);
 struct buf* breadhead(uint, uint, struct bhead**);
 void readsb(int dev, struct superblock* sb);

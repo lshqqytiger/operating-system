@@ -102,6 +102,21 @@ void bfree(uint dev, uint b)
     brelse(bp);
 }
 
+// set CoW on block[dev, blockno]
+void bcow(uint dev, uint blockno)
+{
+    // read head
+    struct bhead* hp;
+    struct buf* bp = breadhead(dev, blockno, &hp);
+    // unset WRITABLE flag and set COW flag
+    hp->flags = (hp->flags & ~BH_WRITABLE) | BH_COW;
+    // increase reference count
+    ++hp->refcnt;
+    // commit
+    log_write(bp);
+    brelse(bp);
+}
+
 // decrease reference count of the block[dev, blockno]
 // if reference count <= 0, bfree() the block
 void bclearref(uint dev, uint blockno)
