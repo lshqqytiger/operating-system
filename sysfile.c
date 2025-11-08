@@ -456,3 +456,18 @@ int sys_pipe(void)
     fd[1] = fd1;
     return 0;
 }
+
+int sys_printaddrs(void)
+{
+    int fd;
+    struct file* f;
+
+    if(argfd(0, &fd, &f) < 0)
+    {
+        return -1;
+    }
+
+    iprint(f->ip);
+
+    return 0;
+}

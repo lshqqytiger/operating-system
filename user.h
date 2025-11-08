@@ -26,6 +26,7 @@ int uptime(void);
 int setpgid(int, int);
 int tcsetpgrp(int);
 int signal(int, void (*)(void));
+int printaddrs(int);
 int snapshot_create(void);
 int snapshot_rollback(int);
 int snapshot_delete(int);

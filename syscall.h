@@ -24,7 +24,8 @@
 #define SYS_tcsetpgrp 23
 #define SYS_signal 24
 #define SYS_sigreturn 25
-#define SYS_snapshot_create 26
-#define SYS_snapshot_rollback 27
-#define SYS_snapshot_delete 28
-#define SYS__shutdown 29
+#define SYS_printaddrs 26
+#define SYS_snapshot_create 27
+#define SYS_snapshot_rollback 28
+#define SYS_snapshot_delete 29
+#define SYS__shutdown 30

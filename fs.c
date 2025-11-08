@@ -490,6 +490,33 @@ static void itrunc(struct inode* ip)
     iupdate(ip);
 }
 
+void iprint(struct inode* ip)
+{
+    for(uint i = 0; i < NDIRECT; ++i)
+    {
+        if(ip->addrs[i] == 0)
+        {
+            continue;
+        }
+        cprintf("addrs[%d]: %x\n", i, ip->addrs[i]);
+    }
+
+    if(ip->addrs[NDIRECT] != 0)
+    {
+        cprintf("addrs[%d]: %x (INDIRECT POINTER)\n", NDIRECT, ip->addrs[NDIRECT]);
+        struct buf* tp = bread(ip->dev, ip->addrs[NDIRECT]);
+        uint* table    = (uint*)tp->data;
+        for(uint i = 0; i < NINDIRECT; ++i)
+        {
+            if(table[i] == 0)
+            {
+                continue;
+            }
+            cprintf("addrs[%d] -> [%d] (bn: %d): %x\n", NDIRECT, i, NDIRECT + i, table[i]);
+        }
+    }
+}
+
 // Copy stat information from inode.
 // Caller must hold ip->lock.
 void stati(struct inode* ip, struct stat* st)

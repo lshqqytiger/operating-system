@@ -49,6 +49,7 @@ struct inode* idup(struct inode*);
 struct inode* iget(uint dev, uint inum);
 void iinit(int dev);
 void ilock(struct inode*);
+void iprint(struct inode*);
 void iput(struct inode*);
 void iunlock(struct inode*);
 void iunlockput(struct inode*);
