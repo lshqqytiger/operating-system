@@ -124,11 +124,11 @@ void bclearref(uint dev, uint blockno)
     struct bhead* hp;
     struct buf* bp = breadhead(dev, blockno, &hp);
     // decrease count
-    --hp->refcnt;
+    uint refcnt = --hp->refcnt;
     log_write(bp);
     // release early to avoid deadlock
     brelse(bp);
-    if(hp->refcnt == 0) // free block
+    if(refcnt == 0) // free block
     {
         bfree(dev, blockno);
     }
@@ -221,7 +221,7 @@ void iinit(int dev)
 
     readsb(dev, &sb);
     cprintf("sb: size %d nblocks %d ninodes %d nlog %d logstart %d\
- inodestart %d bmap start %d\n",
+ inodestart %d bhead start %d\n",
             sb.size,
             sb.nblocks,
             sb.ninodes,
@@ -422,26 +422,81 @@ static uint bmap(struct inode* ip, uint bn)
 
     if(bn < NDIRECT)
     {
-        if((addr = ip->addrs[bn]) == 0)
+        addr = ip->addrs[bn];
+        if(addr == 0)
+        {
             ip->addrs[bn] = addr = balloc(ip->dev);
+        }
         return addr;
     }
     bn -= NDIRECT;
 
     if(bn < NINDIRECT)
     {
+        addr = ip->addrs[NDIRECT];
         // Load indirect block, allocating if necessary.
-        if((addr = ip->addrs[NDIRECT]) == 0)
+        if(addr == 0)
+        {
             ip->addrs[NDIRECT] = addr = balloc(ip->dev);
+        }
+
         bp = bread(ip->dev, addr);
         a  = (uint*)bp->data;
-        if((addr = a[bn]) == 0)
+        if(a[bn] != 0) // the block is presented
         {
-            a[bn] = addr = balloc(ip->dev);
-            log_write(bp);
+            brelse(bp);
+            return a[bn];
         }
+
+        // the block is not presented
+        // we need to allocate new block and return
+        struct bhead* hp;
+        struct buf* pp = breadhead(ip->dev, addr, &hp);
+        ushort flags   = hp->flags;
+        // release all head blocks before balloc() to avoid deadlock
+        brelse(pp);
+
+        if((flags & BH_WRITABLE) == 0) // indirect block is not writable
+        {
+            if((flags & BH_COW) == 0) // ??
+            {
+                panic("bmap");
+            }
+
+            // indirect block is marked as CoW
+            // read indirect block
+            struct buf* bp = bread(ip->dev, addr);
+            // allocate new block
+            uint blockno = balloc(ip->dev);
+            // read new block
+            struct buf* np = bread(ip->dev, blockno);
+            // move indirect block addrs
+            memmove(np->data, bp->data, BSIZE);
+            brelse(bp);
+            log_write(np);
+            brelse(np);
+
+            // read block head
+            pp = breadhead(ip->dev, blockno, &hp);
+            // copy flags
+            hp->flags = (flags & ~BH_COW) | BH_WRITABLE;
+            log_write(pp);
+            brelse(pp);
+
+            // update addr
+            ip->addrs[NDIRECT] = blockno;
+            iupdate(ip);
+            bclearref(ip->dev, addr);
+
+            bp = bread(ip->dev, blockno);
+            a  = (uint*)bp->data;
+        }
+
+        // allocate new block
+        a[bn] = balloc(ip->dev);
+        log_write(bp);
         brelse(bp);
-        return addr;
+        return a[bn];
     }
 
     panic("bmap: out of range");
@@ -587,12 +642,13 @@ int writei(struct inode* ip, char* src, uint off, uint n)
         struct buf* bp = bread(ip->dev, bmap(ip, bn));
         struct bhead* hp;
         struct buf* pp = breadhead(ip->dev, bp->blockno, &hp);
+        ushort flags   = hp->flags;
         // release all head blocks before balloc() to avoid deadlock
         brelse(pp);
 
-        if((hp->flags & BH_WRITABLE) == 0)
+        if((flags & BH_WRITABLE) == 0)
         {
-            if((hp->flags & BH_COW) == 0)
+            if((flags & BH_COW) == 0)
             {
                 brelse(bp);
                 return -1;
@@ -600,10 +656,9 @@ int writei(struct inode* ip, char* src, uint off, uint n)
 
             uint blockno   = balloc(ip->dev);
             struct buf* np = bread(ip->dev, blockno);
-            struct bhead* nhp;
-            pp = breadhead(ip->dev, blockno, &nhp);
+            pp             = breadhead(ip->dev, blockno, &hp);
 
-            nhp->flags = (hp->flags & ~BH_COW) | BH_WRITABLE;
+            hp->flags = (flags & ~BH_COW) | BH_WRITABLE;
             log_write(pp);
             brelse(pp);
 

@@ -45,6 +45,7 @@ static void sslink(struct inode* ip, struct inode* np)
     // set CoW on indirect blocks
     if(ip->addrs[NDIRECT] != 0)
     {
+        bcow(ip->dev, ip->addrs[NDIRECT]);
         struct buf* tp = bread(ip->dev, ip->addrs[NDIRECT]);
         uint* table    = (uint*)tp->data;
         for(int i = 0; i < NINDIRECT; ++i)
@@ -116,7 +117,7 @@ static void ssunlink(struct inode* ip)
                 }
             }
             brelse(tp);
-            bfree(ip->dev, ip->addrs[NDIRECT]);
+            bclearref(ip->dev, ip->addrs[NDIRECT]);
             ip->addrs[NDIRECT] = 0;
         }
 
