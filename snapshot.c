@@ -634,6 +634,13 @@ int snapshotdelete(int id)
         return -1;
     }
 
+    // set ID reusable
+    allocator.ids[INDEX(id)] &= ~(1 << OFFSET(id));
+    if(allocator.free < 0)
+    {
+        allocator.free = id;
+    }
+
     release(&allocator.lock);
 
     struct inode* ssroot = namei("/snapshot");
