@@ -385,7 +385,7 @@ int snapshotcreate(void)
             if(cp->type == T_FILE)
             {
                 // disallow write operations on snapshot files
-                np->flags &= ~DI_WRITABLE;
+                np->flags = cp->flags & ~DI_WRITABLE;
                 iupdate(np);
             }
 
@@ -590,6 +590,12 @@ int snapshotrollback(int id)
             }
             iupdate(pp);
             iunlock(pp);
+
+            if(cp->type == T_FILE)
+            {
+                np->flags = cp->flags | DI_WRITABLE;
+                iupdate(np);
+            }
 
             iunlock(np);
 
