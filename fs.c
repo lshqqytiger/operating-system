@@ -569,6 +569,7 @@ void iprint(struct inode* ip)
             }
             cprintf("addrs[%d] -> [%d] (bn: %d): %x\n", NDIRECT, i, NDIRECT + i, table[i]);
         }
+        brelse(tp);
     }
 }
 
